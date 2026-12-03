@@ -104,7 +104,7 @@ function sanitizeUser(user) {
 // User Storage Helpers (SQL Server primary with file fallback)
 async function loadUsers() {
   try {
-    const res = await query('SELECT * FROM users ORDER BY created_at ASC');
+    const res = await query('SELECT * FROM calling_bot_users ORDER BY created_at ASC');
     if (res && res.rowCount > 0) {
       return res.rows.map(r => ({
         id: r.id,
@@ -136,7 +136,7 @@ async function saveUsers(users) {
   try {
     for (const u of users) {
       await query(`
-        MERGE users AS target
+        MERGE calling_bot_users AS target
         USING (SELECT $1 AS id, $2 AS email, $3 AS password_hash, $4 AS name, $5 AS role, $6 AS permissions, $7 AS status) AS source
         ON target.email = source.email
         WHEN MATCHED THEN UPDATE SET
@@ -587,7 +587,7 @@ app.put('/api/admin/users/:id', requireAdmin, async (req, res) => {
 
     try {
       await query(
-        'UPDATE users SET name = $1, email = $2, password_hash = $3, role = $4, permissions = $5, status = $6, updated_at = SYSDATETIMEOFFSET() WHERE id = $7',
+        'UPDATE calling_bot_users SET name = $1, email = $2, password_hash = $3, role = $4, permissions = $5, status = $6, updated_at = SYSDATETIMEOFFSET() WHERE id = $7',
         [user.name, user.email, user.passwordHash, user.role, JSON.stringify(user.permissions), user.status || 'active', user.id]
       );
     } catch (dbErr) {
@@ -629,7 +629,7 @@ app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
     }
 
     try {
-      await query('DELETE FROM users WHERE id = $1', [id]);
+      await query('DELETE FROM calling_bot_users WHERE id = $1', [id]);
     } catch (dbErr) {
       console.warn('[DB] Error deleting user from SQL Server:', dbErr.message);
     }
@@ -712,9 +712,9 @@ const OMNI_CALLS_CACHE_FILE = path.join(DATA_DIR, 'omni_calls_cache.json');
 
 async function loadCampaigns() {
   try {
-    const campRes = await query('SELECT * FROM campaigns ORDER BY created_at DESC');
+    const campRes = await query('SELECT * FROM calling_bot_campaigns ORDER BY created_at DESC');
     if (campRes && campRes.rowCount > 0) {
-      const contactsRes = await query('SELECT * FROM campaign_contacts ORDER BY id ASC');
+      const contactsRes = await query('SELECT * FROM calling_bot_campaign_contacts ORDER BY id ASC');
       const contactsByCamp = new Map();
       contactsRes.rows.forEach(r => {
         if (!contactsByCamp.has(r.campaign_id)) contactsByCamp.set(r.campaign_id, []);
@@ -792,7 +792,7 @@ async function saveCampaigns(campaigns) {
   try {
     for (const c of campaigns) {
       await query(`
-        MERGE campaigns AS target
+        MERGE calling_bot_campaigns AS target
         USING (SELECT $1 AS id, $2 AS name, $3 AS university_id, $4 AS university_name, $5 AS college_place,
           $6 AS course, $7 AS agent_id, $8 AS status, $9 AS total_count, $10 AS completed_count,
           $11 AS answered_count, $12 AS unanswered_count, $13 AS dispatch_error_count,
@@ -843,7 +843,7 @@ async function saveCampaigns(campaigns) {
         for (const ct of c.contacts) {
           const contactId = ct.id || `contact-${c.id}-${ct.phone}`;
           await query(`
-            MERGE campaign_contacts AS target
+            MERGE calling_bot_campaign_contacts AS target
             USING (SELECT $1 AS id, $2 AS campaign_id, $3 AS phone, $4 AS formatted_phone, $5 AS name,
               $6 AS university_id, $7 AS university_name, $8 AS course, $9 AS program, $10 AS email,
               $11 AS state, $12 AS district, $13 AS status, $14 AS call_outcome, $15 AS call_duration,
@@ -1099,7 +1099,7 @@ function getDefaultColleges() {
 
 async function loadColleges() {
   try {
-    const res = await query('SELECT * FROM colleges ORDER BY name ASC');
+    const res = await query('SELECT * FROM calling_bot_colleges ORDER BY name ASC');
     if (res && res.rowCount > 0) {
       return res.rows.map(r => ({
         id: r.id,
@@ -1136,7 +1136,7 @@ async function saveColleges(colleges) {
   try {
     for (const c of colleges) {
       await query(`
-        MERGE colleges AS target
+        MERGE calling_bot_colleges AS target
         USING (SELECT $1 AS id, $2 AS name, $3 AS place, $4 AS agent_id, $5 AS languages,
           $6 AS courses, $7 AS status, $8 AS website_url, $9 AS description, $10 AS counselor_phone) AS source
         ON target.id = source.id
@@ -1340,8 +1340,8 @@ async function ensureDbSchema() {
     if (!connected) return;
 
     await query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='users' AND xtype='U')
-      CREATE TABLE users (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_users' AND xtype='U')
+      CREATE TABLE calling_bot_users (
         id VARCHAR(64) PRIMARY KEY,
         email VARCHAR(255) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
@@ -1354,13 +1354,13 @@ async function ensureDbSchema() {
       );
     `);
     await query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_users_email' AND object_id = OBJECT_ID('users'))
-      CREATE INDEX idx_users_email ON users(email);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_users_email' AND object_id = OBJECT_ID('calling_bot_users'))
+      CREATE INDEX idx_cb_users_email ON calling_bot_users(email);
     `);
 
     await query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='colleges' AND xtype='U')
-      CREATE TABLE colleges (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_colleges' AND xtype='U')
+      CREATE TABLE calling_bot_colleges (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         place VARCHAR(255) DEFAULT 'India',
@@ -1376,13 +1376,13 @@ async function ensureDbSchema() {
       );
     `);
     await query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_colleges_agent_id' AND object_id = OBJECT_ID('colleges'))
-      CREATE INDEX idx_colleges_agent_id ON colleges(agent_id);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_colleges_agent_id' AND object_id = OBJECT_ID('calling_bot_colleges'))
+      CREATE INDEX idx_cb_colleges_agent_id ON calling_bot_colleges(agent_id);
     `);
 
     await query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaigns' AND xtype='U')
-      CREATE TABLE campaigns (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaigns' AND xtype='U')
+      CREATE TABLE calling_bot_campaigns (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         university_id VARCHAR(64),
@@ -1414,17 +1414,17 @@ async function ensureDbSchema() {
       );
     `);
     await query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_status' AND object_id = OBJECT_ID('campaigns'))
-      CREATE INDEX idx_campaigns_status ON campaigns(status);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_created' AND object_id = OBJECT_ID('campaigns'))
-      CREATE INDEX idx_campaigns_created ON campaigns(created_at DESC);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_status' AND object_id = OBJECT_ID('calling_bot_campaigns'))
+      CREATE INDEX idx_cb_campaigns_status ON calling_bot_campaigns(status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_created' AND object_id = OBJECT_ID('calling_bot_campaigns'))
+      CREATE INDEX idx_cb_campaigns_created ON calling_bot_campaigns(created_at DESC);
     `);
 
     await query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaign_contacts' AND xtype='U')
-      CREATE TABLE campaign_contacts (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaign_contacts' AND xtype='U')
+      CREATE TABLE calling_bot_campaign_contacts (
         id VARCHAR(128) PRIMARY KEY,
-        campaign_id VARCHAR(64) REFERENCES campaigns(id) ON DELETE CASCADE,
+        campaign_id VARCHAR(64) REFERENCES calling_bot_campaigns(id) ON DELETE CASCADE,
         phone VARCHAR(32) NOT NULL,
         formatted_phone VARCHAR(32) NOT NULL,
         name VARCHAR(255),
@@ -1446,12 +1446,12 @@ async function ensureDbSchema() {
       );
     `);
     await query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_camp' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_camp ON campaign_contacts(campaign_id);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_phone' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_phone ON campaign_contacts(phone);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_status' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_status ON campaign_contacts(status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_camp' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_camp ON calling_bot_campaign_contacts(campaign_id);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_phone' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_phone ON calling_bot_campaign_contacts(phone);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_status' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_status ON calling_bot_campaign_contacts(status);
     `);
 
     console.log('[DB] SQL Server schema verified and up to date.');
@@ -1481,7 +1481,7 @@ async function initDb() {
     // Seed colleges in Postgres if table is empty (DB is authoritative,
     // JSON file is only a one-time migration fallback).
     try {
-      const res = await query('SELECT COUNT(*) AS cnt FROM colleges');
+      const res = await query('SELECT COUNT(*) AS cnt FROM calling_bot_colleges');
       const count = res && res.rows && res.rows[0] ? Number(res.rows[0].cnt) : 0;
       if (count === 0) {
         await saveColleges(getDefaultColleges());
@@ -1949,7 +1949,7 @@ function normalizeRow(row, headers) {
 
 async function loadCache() {
   try {
-    const res = await query('SELECT * FROM call_records ORDER BY created_at DESC');
+    const res = await query('SELECT * FROM calling_bot_call_records ORDER BY created_at DESC');
     if (res && res.rowCount > 0) {
       return res.rows.map(r => ({
         id: r.id,
@@ -2018,7 +2018,7 @@ async function saveCache(data) {
       const recId = String(r.id || `rec-${cleanPhone}-${callDate.replace(/[^a-zA-Z0-9]/g, '')}`);
 
       await query(`
-        MERGE call_records AS target
+        MERGE calling_bot_call_records AS target
         USING (SELECT $1 AS id, $2 AS contact_number, $3 AS clean_phone, $4 AS student_name, $5 AS call_date,
           $6 AS call_duration, $7 AS call_status, $8 AS lead_status, $9 AS student_interest, $10 AS sentiment,
           $11 AS counselor_followup, $12 AS call_transferred, $13 AS admission_timeline, $14 AS entrance_exam,
@@ -3735,7 +3735,7 @@ app.delete('/api/colleges/:id', checkPermission('canManageColleges'), async (req
 
     const updatedList = currentList.filter(c => c.id !== id);
     try {
-      await query('DELETE FROM colleges WHERE id = $1', [id]);
+      await query('DELETE FROM calling_bot_colleges WHERE id = $1', [id]);
     } catch (dbErr) {
       console.warn('[DB] SQL Server delete college warning:', dbErr.message);
     }
@@ -4180,8 +4180,8 @@ app.delete('/api/campaigns/:id', checkPermission('canStartStopCampaigns'), async
     const all = await loadCampaigns();
     const updated = all.filter(c => c.id !== req.params.id);
     try {
-      await query('DELETE FROM campaign_contacts WHERE campaign_id = $1', [req.params.id]);
-      await query('DELETE FROM campaigns WHERE id = $1', [req.params.id]);
+      await query('DELETE FROM calling_bot_campaign_contacts WHERE campaign_id = $1', [req.params.id]);
+      await query('DELETE FROM calling_bot_campaigns WHERE id = $1', [req.params.id]);
     } catch (dbErr) {
       console.warn('[DB] SQL Server delete campaign warning:', dbErr.message);
     }
@@ -5125,7 +5125,7 @@ async function handlePostCallWebhook(payload, source = 'omni') {
   // 0. Record raw audit event in SQL Server (Zero data loss)
   try {
     await query(
-      'INSERT INTO webhook_events (source, payload, status) VALUES ($1, $2, $3)',
+      'INSERT INTO calling_bot_webhook_events (source, payload, status) VALUES ($1, $2, $3)',
       [source, JSON.stringify(payload), 'processed']
     );
   } catch (err) {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, Eye, EyeOff, Loader2, AlertCircle, Sparkles } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
 
 export default function LoginPage({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
@@ -63,12 +63,6 @@ export default function LoginPage({ onLoginSuccess }) {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleFillAdmin = () => {
-    setEmail('admin@vidyavision.com');
-    setPassword('VidyaVision@2026');
-    setError('');
   };
 
   return (
@@ -337,31 +331,6 @@ export default function LoginPage({ onLoginSuccess }) {
             )}
           </button>
         </form>
-
-        {/* Quick Admin Demo Fill Pill for Fast Testing */}
-        <div style={{ marginTop: '1.25rem', textAlign: 'center' }}>
-          <button
-            type="button"
-            onClick={handleFillAdmin}
-            style={{
-              background: 'none',
-              border: '1px dashed rgba(241, 101, 34, 0.4)',
-              borderRadius: '6px',
-              padding: '0.35rem 0.75rem',
-              fontSize: '0.75rem',
-              color: '#F16522',
-              fontWeight: '600',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              backgroundColor: 'rgba(241, 101, 34, 0.04)'
-            }}
-            title="Autofill default Super Admin credentials"
-          >
-            <Sparkles size={13} /> Fill Default Super-Admin Credentials
-          </button>
-        </div>
 
         {/* Divider */}
         <div style={{

@@ -23,10 +23,10 @@ async function setupDatabase() {
   console.log(`Connected to SQL Server: ${config.server}/${config.database}`);
 
   try {
-    // Table 1: users (Authentication & RBAC)
+    // Table 1: calling_bot_users (Authentication & RBAC)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='users' AND xtype='U')
-      CREATE TABLE users (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_users' AND xtype='U')
+      CREATE TABLE calling_bot_users (
         id VARCHAR(64) PRIMARY KEY,
         email VARCHAR(255) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
@@ -39,10 +39,10 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_users_email' AND object_id = OBJECT_ID('users'))
-      CREATE INDEX idx_users_email ON users(email);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_users_email' AND object_id = OBJECT_ID('calling_bot_users'))
+      CREATE INDEX idx_cb_users_email ON calling_bot_users(email);
     `);
-    console.log("✔ Table 'users' verified");
+    console.log("✔ Table 'calling_bot_users' verified");
 
     // Seed default super admin
     const adminHash = bcrypt.hashSync('VidyaVision@2026', 10);
@@ -58,7 +58,7 @@ async function setupDatabase() {
 
     const existingAdmin = await pool.request()
       .input('email', 'admin@vidyavision.com')
-      .query("SELECT id FROM users WHERE email = @email");
+      .query("SELECT id FROM calling_bot_users WHERE email = @email");
 
     if (existingAdmin.recordset.length === 0) {
       await pool.request()
@@ -70,16 +70,16 @@ async function setupDatabase() {
         .input('permissions', adminPermissions)
         .input('status', 'active')
         .query(`
-          INSERT INTO users (id, email, password_hash, name, role, permissions, status)
+          INSERT INTO calling_bot_users (id, email, password_hash, name, role, permissions, status)
           VALUES (@id, @email, @password_hash, @name, @role, @permissions, @status);
         `);
     }
     console.log("✔ Super Admin 'admin@vidyavision.com' seeded");
 
-    // Table 2: colleges (Universities, Bots, Courses)
+    // Table 2: calling_bot_colleges (Universities, Bots, Courses)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='colleges' AND xtype='U')
-      CREATE TABLE colleges (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_colleges' AND xtype='U')
+      CREATE TABLE calling_bot_colleges (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         place VARCHAR(255) DEFAULT 'India',
@@ -95,15 +95,15 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_colleges_agent_id' AND object_id = OBJECT_ID('colleges'))
-      CREATE INDEX idx_colleges_agent_id ON colleges(agent_id);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_colleges_agent_id' AND object_id = OBJECT_ID('calling_bot_colleges'))
+      CREATE INDEX idx_cb_colleges_agent_id ON calling_bot_colleges(agent_id);
     `);
-    console.log("✔ Table 'colleges' verified");
+    console.log("✔ Table 'calling_bot_colleges' verified");
 
-    // Table 3: campaigns (Sequential Dialing Campaigns)
+    // Table 3: calling_bot_campaigns (Sequential Dialing Campaigns)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaigns' AND xtype='U')
-      CREATE TABLE campaigns (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaigns' AND xtype='U')
+      CREATE TABLE calling_bot_campaigns (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         university_id VARCHAR(64),
@@ -135,19 +135,19 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_status' AND object_id = OBJECT_ID('campaigns'))
-      CREATE INDEX idx_campaigns_status ON campaigns(status);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_created' AND object_id = OBJECT_ID('campaigns'))
-      CREATE INDEX idx_campaigns_created ON campaigns(created_at DESC);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_status' AND object_id = OBJECT_ID('calling_bot_campaigns'))
+      CREATE INDEX idx_cb_campaigns_status ON calling_bot_campaigns(status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_created' AND object_id = OBJECT_ID('calling_bot_campaigns'))
+      CREATE INDEX idx_cb_campaigns_created ON calling_bot_campaigns(created_at DESC);
     `);
-    console.log("✔ Table 'campaigns' verified");
+    console.log("✔ Table 'calling_bot_campaigns' verified");
 
-    // Table 4: campaign_contacts (Sequential Dialing Contacts)
+    // Table 4: calling_bot_campaign_contacts (Sequential Dialing Contacts)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaign_contacts' AND xtype='U')
-      CREATE TABLE campaign_contacts (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaign_contacts' AND xtype='U')
+      CREATE TABLE calling_bot_campaign_contacts (
         id VARCHAR(128) PRIMARY KEY,
-        campaign_id VARCHAR(64) REFERENCES campaigns(id) ON DELETE CASCADE,
+        campaign_id VARCHAR(64) REFERENCES calling_bot_campaigns(id) ON DELETE CASCADE,
         phone VARCHAR(32) NOT NULL,
         formatted_phone VARCHAR(32) NOT NULL,
         name VARCHAR(255),
@@ -169,19 +169,19 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_camp' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_camp ON campaign_contacts(campaign_id);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_phone' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_phone ON campaign_contacts(phone);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_status' AND object_id = OBJECT_ID('campaign_contacts'))
-      CREATE INDEX idx_camp_contacts_status ON campaign_contacts(status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_camp' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_camp ON calling_bot_campaign_contacts(campaign_id);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_phone' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_phone ON calling_bot_campaign_contacts(phone);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_status' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
+      CREATE INDEX idx_cb_camp_contacts_status ON calling_bot_campaign_contacts(status);
     `);
-    console.log("✔ Table 'campaign_contacts' verified");
+    console.log("✔ Table 'calling_bot_campaign_contacts' verified");
 
-    // Table 5: call_records (Master Call Logs)
+    // Table 5: calling_bot_call_records (Master Call Logs)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='call_records' AND xtype='U')
-      CREATE TABLE call_records (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_call_records' AND xtype='U')
+      CREATE TABLE calling_bot_call_records (
         id VARCHAR(128) PRIMARY KEY,
         contact_number VARCHAR(32) NOT NULL,
         clean_phone VARCHAR(16) NOT NULL,
@@ -213,21 +213,21 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_unique' AND object_id = OBJECT_ID('call_records'))
-      CREATE UNIQUE INDEX idx_call_records_unique ON call_records(clean_phone, call_date);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_clean_phone' AND object_id = OBJECT_ID('call_records'))
-      CREATE INDEX idx_call_records_clean_phone ON call_records(clean_phone);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_created' AND object_id = OBJECT_ID('call_records'))
-      CREATE INDEX idx_call_records_created ON call_records(created_at DESC);
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_lead_status' AND object_id = OBJECT_ID('call_records'))
-      CREATE INDEX idx_call_records_lead_status ON call_records(lead_status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_unique' AND object_id = OBJECT_ID('calling_bot_call_records'))
+      CREATE UNIQUE INDEX idx_cb_call_records_unique ON calling_bot_call_records(clean_phone, call_date);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_clean_phone' AND object_id = OBJECT_ID('calling_bot_call_records'))
+      CREATE INDEX idx_cb_call_records_clean_phone ON calling_bot_call_records(clean_phone);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_created' AND object_id = OBJECT_ID('calling_bot_call_records'))
+      CREATE INDEX idx_cb_call_records_created ON calling_bot_call_records(created_at DESC);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_lead_status' AND object_id = OBJECT_ID('calling_bot_call_records'))
+      CREATE INDEX idx_cb_call_records_lead_status ON calling_bot_call_records(lead_status);
     `);
-    console.log("✔ Table 'call_records' verified");
+    console.log("✔ Table 'calling_bot_call_records' verified");
 
-    // Table 6: webhook_events (Audit Log)
+    // Table 6: calling_bot_webhook_events (Audit Log)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='webhook_events' AND xtype='U')
-      CREATE TABLE webhook_events (
+      IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_webhook_events' AND xtype='U')
+      CREATE TABLE calling_bot_webhook_events (
         id BIGINT IDENTITY(1,1) PRIMARY KEY,
         source VARCHAR(32) NOT NULL,
         payload NVARCHAR(MAX) NOT NULL,
@@ -237,10 +237,10 @@ async function setupDatabase() {
       );
     `);
     await pool.request().query(`
-      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_webhook_events_status' AND object_id = OBJECT_ID('webhook_events'))
-      CREATE INDEX idx_webhook_events_status ON webhook_events(status);
+      IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_webhook_events_status' AND object_id = OBJECT_ID('calling_bot_webhook_events'))
+      CREATE INDEX idx_cb_webhook_events_status ON calling_bot_webhook_events(status);
     `);
-    console.log("✔ Table 'webhook_events' verified");
+    console.log("✔ Table 'calling_bot_webhook_events' verified");
 
     console.log('\n=============================================');
     console.log('SQL SERVER SCHEMA INITIALIZED SUCCESSFULLY!');

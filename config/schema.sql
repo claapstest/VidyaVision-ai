@@ -1,6 +1,8 @@
 -- ====================================================================
 -- CallingBot Production Database Schema (Microsoft SQL Server 2019/2022)
 -- Database: vidyavision
+-- All tables use the 'calling_bot_' prefix to avoid conflicts with
+-- existing client tables in shared SQL Server instances.
 -- ====================================================================
 
 -- 1. Create Database if not exists
@@ -13,10 +15,10 @@ GO
 USE [vidyavision];
 GO
 
--- 2. Table: users (Authentication & RBAC)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='users' AND xtype='U')
+-- 2. Table: calling_bot_users (Authentication & RBAC)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_users' AND xtype='U')
 BEGIN
-    CREATE TABLE users (
+    CREATE TABLE calling_bot_users (
         id VARCHAR(64) PRIMARY KEY,
         email VARCHAR(255) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
@@ -30,16 +32,16 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_users_email' AND object_id = OBJECT_ID('users'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_users_email' AND object_id = OBJECT_ID('calling_bot_users'))
 BEGIN
-    CREATE INDEX idx_users_email ON users(email);
+    CREATE INDEX idx_cb_users_email ON calling_bot_users(email);
 END
 GO
 
 -- Seed Default Super Admin: admin@vidyavision.com / VidyaVision@2026
-IF NOT EXISTS (SELECT 1 FROM users WHERE email = 'admin@vidyavision.com')
+IF NOT EXISTS (SELECT 1 FROM calling_bot_users WHERE email = 'admin@vidyavision.com')
 BEGIN
-    INSERT INTO users (id, email, password_hash, name, role, permissions, status)
+    INSERT INTO calling_bot_users (id, email, password_hash, name, role, permissions, status)
     VALUES (
         'admin_super_01',
         'admin@vidyavision.com',
@@ -52,10 +54,10 @@ BEGIN
 END
 GO
 
--- 3. Table: colleges (Universities, Bots, Courses)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='colleges' AND xtype='U')
+-- 3. Table: calling_bot_colleges (Universities, Bots, Courses)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_colleges' AND xtype='U')
 BEGIN
-    CREATE TABLE colleges (
+    CREATE TABLE calling_bot_colleges (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         place VARCHAR(255) DEFAULT 'India',
@@ -72,16 +74,16 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_colleges_agent_id' AND object_id = OBJECT_ID('colleges'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_colleges_agent_id' AND object_id = OBJECT_ID('calling_bot_colleges'))
 BEGIN
-    CREATE INDEX idx_colleges_agent_id ON colleges(agent_id);
+    CREATE INDEX idx_cb_colleges_agent_id ON calling_bot_colleges(agent_id);
 END
 GO
 
--- 4. Table: campaigns (Sequential Dialing Campaigns)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaigns' AND xtype='U')
+-- 4. Table: calling_bot_campaigns (Sequential Dialing Campaigns)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaigns' AND xtype='U')
 BEGIN
-    CREATE TABLE campaigns (
+    CREATE TABLE calling_bot_campaigns (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         university_id VARCHAR(64),
@@ -114,24 +116,24 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_status' AND object_id = OBJECT_ID('campaigns'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_status' AND object_id = OBJECT_ID('calling_bot_campaigns'))
 BEGIN
-    CREATE INDEX idx_campaigns_status ON campaigns(status);
+    CREATE INDEX idx_cb_campaigns_status ON calling_bot_campaigns(status);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_campaigns_created' AND object_id = OBJECT_ID('campaigns'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_campaigns_created' AND object_id = OBJECT_ID('calling_bot_campaigns'))
 BEGIN
-    CREATE INDEX idx_campaigns_created ON campaigns(created_at DESC);
+    CREATE INDEX idx_cb_campaigns_created ON calling_bot_campaigns(created_at DESC);
 END
 GO
 
--- 5. Table: campaign_contacts (Sequential Dialing Contacts)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='campaign_contacts' AND xtype='U')
+-- 5. Table: calling_bot_campaign_contacts (Sequential Dialing Contacts)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_campaign_contacts' AND xtype='U')
 BEGIN
-    CREATE TABLE campaign_contacts (
+    CREATE TABLE calling_bot_campaign_contacts (
         id VARCHAR(128) PRIMARY KEY,
-        campaign_id VARCHAR(64) REFERENCES campaigns(id) ON DELETE CASCADE,
+        campaign_id VARCHAR(64) REFERENCES calling_bot_campaigns(id) ON DELETE CASCADE,
         phone VARCHAR(32) NOT NULL,
         formatted_phone VARCHAR(32) NOT NULL,
         name VARCHAR(255),
@@ -154,28 +156,28 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_camp' AND object_id = OBJECT_ID('campaign_contacts'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_camp' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
 BEGIN
-    CREATE INDEX idx_camp_contacts_camp ON campaign_contacts(campaign_id);
+    CREATE INDEX idx_cb_camp_contacts_camp ON calling_bot_campaign_contacts(campaign_id);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_phone' AND object_id = OBJECT_ID('campaign_contacts'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_phone' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
 BEGIN
-    CREATE INDEX idx_camp_contacts_phone ON campaign_contacts(phone);
+    CREATE INDEX idx_cb_camp_contacts_phone ON calling_bot_campaign_contacts(phone);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_camp_contacts_status' AND object_id = OBJECT_ID('campaign_contacts'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_camp_contacts_status' AND object_id = OBJECT_ID('calling_bot_campaign_contacts'))
 BEGIN
-    CREATE INDEX idx_camp_contacts_status ON campaign_contacts(status);
+    CREATE INDEX idx_cb_camp_contacts_status ON calling_bot_campaign_contacts(status);
 END
 GO
 
--- 6. Table: call_records (Master Call Logs)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='call_records' AND xtype='U')
+-- 6. Table: calling_bot_call_records (Master Call Logs)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_call_records' AND xtype='U')
 BEGIN
-    CREATE TABLE call_records (
+    CREATE TABLE calling_bot_call_records (
         id VARCHAR(128) PRIMARY KEY,
         contact_number VARCHAR(32) NOT NULL,
         clean_phone VARCHAR(16) NOT NULL,
@@ -208,34 +210,34 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_unique' AND object_id = OBJECT_ID('call_records'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_unique' AND object_id = OBJECT_ID('calling_bot_call_records'))
 BEGIN
-    CREATE UNIQUE INDEX idx_call_records_unique ON call_records(clean_phone, call_date);
+    CREATE UNIQUE INDEX idx_cb_call_records_unique ON calling_bot_call_records(clean_phone, call_date);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_clean_phone' AND object_id = OBJECT_ID('call_records'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_clean_phone' AND object_id = OBJECT_ID('calling_bot_call_records'))
 BEGIN
-    CREATE INDEX idx_call_records_clean_phone ON call_records(clean_phone);
+    CREATE INDEX idx_cb_call_records_clean_phone ON calling_bot_call_records(clean_phone);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_created' AND object_id = OBJECT_ID('call_records'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_created' AND object_id = OBJECT_ID('calling_bot_call_records'))
 BEGIN
-    CREATE INDEX idx_call_records_created ON call_records(created_at DESC);
+    CREATE INDEX idx_cb_call_records_created ON calling_bot_call_records(created_at DESC);
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_call_records_lead_status' AND object_id = OBJECT_ID('call_records'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_call_records_lead_status' AND object_id = OBJECT_ID('calling_bot_call_records'))
 BEGIN
-    CREATE INDEX idx_call_records_lead_status ON call_records(lead_status);
+    CREATE INDEX idx_cb_call_records_lead_status ON calling_bot_call_records(lead_status);
 END
 GO
 
--- 7. Table: webhook_events (Audit Log)
-IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='webhook_events' AND xtype='U')
+-- 7. Table: calling_bot_webhook_events (Audit Log)
+IF NOT EXISTS (SELECT * FROM sysobjects WHERE name='calling_bot_webhook_events' AND xtype='U')
 BEGIN
-    CREATE TABLE webhook_events (
+    CREATE TABLE calling_bot_webhook_events (
         id BIGINT IDENTITY(1,1) PRIMARY KEY,
         source VARCHAR(32) NOT NULL,
         payload NVARCHAR(MAX) NOT NULL,
@@ -246,8 +248,8 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_webhook_events_status' AND object_id = OBJECT_ID('webhook_events'))
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='idx_cb_webhook_events_status' AND object_id = OBJECT_ID('calling_bot_webhook_events'))
 BEGIN
-    CREATE INDEX idx_webhook_events_status ON webhook_events(status);
+    CREATE INDEX idx_cb_webhook_events_status ON calling_bot_webhook_events(status);
 END
 GO

@@ -159,7 +159,7 @@ async function runAudit() {
         SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE'
       `);
       const existingTables = tablesRes.recordset.map((r) => r.TABLE_NAME);
-      const required = ['users', 'colleges', 'campaigns', 'campaign_contacts', 'call_records', 'webhook_events'];
+      const required = ['calling_bot_users', 'calling_bot_colleges', 'calling_bot_campaigns', 'calling_bot_campaign_contacts', 'calling_bot_call_records', 'calling_bot_webhook_events'];
       const missing = required.filter((t) => !existingTables.includes(t));
 
       assertCheck('Required Tables Verification', missing.length === 0, missing.length === 0 ? 'All 6 required tables exist' : `Missing tables: ${missing.join(', ')}`);

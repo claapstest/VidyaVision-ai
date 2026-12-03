@@ -128,7 +128,7 @@ async function runDiagnostic() {
     const existingTables = tablesRes.recordset.map(r => r.TABLE_NAME);
     console.log(`✔ Tables found (${existingTables.length}):`, existingTables.join(', ') || 'No tables yet');
 
-    const requiredTables = ['users', 'colleges', 'campaigns', 'campaign_contacts', 'call_records', 'webhook_events'];
+    const requiredTables = ['calling_bot_users', 'calling_bot_colleges', 'calling_bot_campaigns', 'calling_bot_campaign_contacts', 'calling_bot_call_records', 'calling_bot_webhook_events'];
     const missingTables = requiredTables.filter(t => !existingTables.includes(t));
 
     if (missingTables.length === 0) {

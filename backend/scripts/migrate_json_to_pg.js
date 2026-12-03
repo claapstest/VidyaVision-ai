@@ -15,7 +15,7 @@ async function migrateData() {
         let count = 0;
         for (const col of colleges) {
           await query(`
-            MERGE colleges AS target
+            MERGE calling_bot_colleges AS target
             USING (SELECT $1 AS id, $2 AS name, $3 AS place, $4 AS agent_id, $5 AS languages,
               $6 AS courses, $7 AS status, $8 AS website_url, $9 AS description) AS source
             ON target.id = source.id
@@ -57,7 +57,7 @@ async function migrateData() {
         let contactCount = 0;
         for (const c of campaigns) {
           await query(`
-            MERGE campaigns AS target
+            MERGE calling_bot_campaigns AS target
             USING (SELECT $1 AS id, $2 AS name, $3 AS university_id, $4 AS university_name, $5 AS college_place,
               $6 AS course, $7 AS agent_id, $8 AS status, $9 AS total_count, $10 AS completed_count,
               $11 AS answered_count, $12 AS unanswered_count, $13 AS dispatch_error_count,
@@ -106,7 +106,7 @@ async function migrateData() {
             for (const ct of c.contacts) {
               const contactId = ct.id || `contact-${c.id}-${ct.phone}`;
               await query(`
-                MERGE campaign_contacts AS target
+                MERGE calling_bot_campaign_contacts AS target
                 USING (SELECT $1 AS id, $2 AS campaign_id, $3 AS phone, $4 AS formatted_phone, $5 AS name,
                   $6 AS university_id, $7 AS university_name, $8 AS course, $9 AS program, $10 AS email,
                   $11 AS state, $12 AS district, $13 AS status, $14 AS call_outcome, $15 AS call_duration,
@@ -170,7 +170,7 @@ async function migrateData() {
           const recId = r.id || `rec-${cleanPhone}-${callDate.replace(/[^a-zA-Z0-9]/g, '')}`;
 
           await query(`
-            MERGE call_records AS target
+            MERGE calling_bot_call_records AS target
             USING (SELECT $1 AS id, $2 AS contact_number, $3 AS clean_phone, $4 AS student_name, $5 AS call_date,
               $6 AS call_duration, $7 AS call_status, $8 AS lead_status, $9 AS student_interest, $10 AS sentiment,
               $11 AS counselor_followup, $12 AS call_transferred, $13 AS admission_timeline, $14 AS entrance_exam,
@@ -241,7 +241,7 @@ async function migrateData() {
         let userCount = 0;
         for (const u of users) {
           await query(`
-            MERGE users AS target
+            MERGE calling_bot_users AS target
             USING (SELECT $1 AS id, $2 AS email, $3 AS password_hash, $4 AS name, $5 AS role, $6 AS permissions, $7 AS status) AS source
             ON target.email = source.email
             WHEN MATCHED THEN UPDATE SET
