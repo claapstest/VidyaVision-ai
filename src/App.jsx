@@ -58,6 +58,7 @@ import {
 import CallOutcomePieChart from './components/CallOutcomePieChart';
 import TablePagination from './components/TablePagination';
 import CampaignDateTimePicker, { CampaignTimePicker } from './components/CampaignDateTimePicker';
+import CalendarDateInput from './components/CalendarDateInput';
 import AddCollegeModal from './components/AddCollegeModal';
 
 
@@ -141,6 +142,24 @@ export default function App() {
 
     verifyAuth();
   }, []);
+
+  const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState(false);
+
+  const requestLogout = () => {
+    if (campaignState?.isRunning || campaignState?.isScheduled) {
+      setShowLogoutConfirmModal(true);
+      return;
+    }
+    handleLogout();
+  };
+
+  const handlePauseAndLogout = async () => {
+    try {
+      await fetch('/api/queue/pause', { method: 'POST' });
+    } catch (_) { }
+    setShowLogoutConfirmModal(false);
+    handleLogout();
+  };
 
   const handleLogout = () => {
     // 1. Immediately terminate user session in storage
@@ -247,7 +266,7 @@ export default function App() {
     setIsSyncingOmni(true);
     try {
       const uni = universities.find(u => u.id === selectedUniversity);
-      const cAgentId = uni?.agentId || 270604;
+      const cAgentId = uni?.agentId || 295245;
       const res = await fetch('/api/omni/sync-transfer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -418,7 +437,24 @@ export default function App() {
   const [editingCampaignName, setEditingCampaignName] = useState('');
   const [pastCampaignSearch, setPastCampaignSearch] = useState('');
   const [pastCampaignUniFilter, setPastCampaignUniFilter] = useState('ALL');
-  const [campaignContactStatusFilter, setCampaignContactStatusFilter] = useState('ALL');
+  const [draggedStagedIdx, setDraggedStagedIdx] = useState(null);
+  const moveStagedContact = (fromIdx, toIdx) => {
+    if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+    if (toIdx < 0 || toIdx >= stagedContacts.length) return;
+    setStagedContacts(prev => {
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  };
+  const [pastCampFromDate, setPastCampFromDate] = useState('');
+  const [pastCampToDate, setPastCampToDate] = useState('');
+  const [pastCampFromValid, setPastCampFromValid] = useState(true);
+  const [pastCampToValid, setPastCampToValid] = useState(true);
+  const [appliedPastCampRange, setAppliedPastCampRange] = useState({ from: '', to: '', active: false });
+  const [campaignDownloadStartDate, setCampaignDownloadStartDate] = useState('');
+  const [campaignDownloadEndDate, setCampaignDownloadEndDate] = useState('');
   const [showPauseModal, setShowPauseModal] = useState(false);
   const [isSplittingCampaign, setIsSplittingCampaign] = useState(false);
   const [resumingCampaignId, setResumingCampaignId] = useState(null);
@@ -606,7 +642,7 @@ export default function App() {
       id: 'vidyavision',
       name: 'Vidyavision AI Assistant',
       place: 'Hyderabad, Telangana',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'Telugu, English, Hindi, Tamil, Malayalam',
       courses: ['B.Tech CSE', 'B.Tech ECE', 'B.Tech IT', 'MBA'],
       status: 'active',
@@ -617,7 +653,7 @@ export default function App() {
       id: 'gitam',
       name: 'GITAM University',
       place: 'Visakhapatnam & Hyderabad',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'English, Hindi',
       courses: ['B.Tech CSE', 'B.Tech ECE', 'MBA'],
       status: 'active',
@@ -628,7 +664,7 @@ export default function App() {
       id: 'kl',
       name: 'KL University',
       place: 'Vijayawada & Hyderabad',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'English, Hindi',
       courses: ['B.Tech CSE', 'B.Tech ECE', 'MBA'],
       status: 'active',
@@ -639,7 +675,7 @@ export default function App() {
       id: 'icfai',
       name: 'ICFAI Foundation for Higher Education',
       place: 'Hyderabad, Telangana',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'English, Hindi',
       courses: ['MBA', 'BBA', 'B.Tech CSE'],
       status: 'active',
@@ -650,7 +686,7 @@ export default function App() {
       id: 'mnr',
       name: 'MNR University',
       place: 'Sangareddy, Telangana',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'Telugu, English, Hindi',
       courses: ['B.Tech CSE', 'B.Tech ECE', 'MBA'],
       status: 'active',
@@ -661,7 +697,7 @@ export default function App() {
       id: 'mitwpu',
       name: 'MIT WPU',
       place: 'Pune, Maharashtra',
-      agentId: 270604,
+      agentId: 295245,
       languages: 'English, Hindi',
       courses: ['MBA', 'B.Tech CSE', 'B.Tech ECE', 'BBA'],
       status: 'active',
@@ -828,7 +864,7 @@ export default function App() {
     place: '',
     websiteUrl: '',
     description: '',
-    agentId: '270604',
+    agentId: '295245',
     languages: 'English, Hindi, Telugu',
     courses: '',
     counselorPhone: ''
@@ -910,7 +946,7 @@ export default function App() {
       place: '',
       websiteUrl: '',
       description: '',
-      agentId: '270604',
+      agentId: '295245',
       languages: 'English, Hindi, Telugu',
       courses: '',
       counselorPhone: ''
@@ -925,7 +961,7 @@ export default function App() {
       place: college.place || '',
       websiteUrl: college.websiteUrl || '',
       description: college.description || '',
-      agentId: String(college.agentId || 270604),
+      agentId: String(college.agentId || 295245),
       languages: college.languages || 'English, Hindi, Telugu',
       courses: Array.isArray(college.courses) ? college.courses.join(', ') : (college.courses || ''),
       counselorPhone: college.counselorPhone || ''
@@ -957,7 +993,7 @@ export default function App() {
           place: collegeForm.place.trim(),
           websiteUrl: collegeForm.websiteUrl.trim(),
           description: collegeForm.description.trim(),
-          agentId: Number(collegeForm.agentId) || 270604,
+          agentId: Number(collegeForm.agentId) || 295245,
           languages: (collegeForm.languages || '').trim() || 'English, Hindi, Telugu',
           courses: String(collegeForm.courses || '').split(',').map(s => s.trim()).filter(Boolean),
           counselorPhone: (collegeForm.counselorPhone || '').trim() || '+91 98765 43210'
@@ -1668,7 +1704,7 @@ export default function App() {
     const targetCourse = selectedCourse || '';
     const enrichedContacts = contactsToStage.map(c => {
       const contactCourse = c.course || targetCourse;
-      const contactAgentId = isUgCourse(contactCourse) ? 270740 : (uni.agentId || 270604);
+      const contactAgentId = isUgCourse(contactCourse) ? 295245 : (uni.agentId || 295245);
       return {
         ...c,
         universityId: uni.id,
@@ -1723,7 +1759,7 @@ export default function App() {
       universityId: targetUni?.id || 'vidyavision',
       universityName: targetUni?.name || 'Vidyavision AI',
       collegePlace: targetUni?.place || '',
-      agentId: isUgCourse(c.course || targetCourse) ? 270740 : (targetUni?.agentId || 270604),
+      agentId: isUgCourse(c.course || targetCourse) ? 295245 : (targetUni?.agentId || 295245),
       course: c.course || targetCourse,
       fileName: campaignState.fileName || uploadedFileInfo?.fileName || '',
       email: c.email || '',
@@ -1757,8 +1793,8 @@ export default function App() {
     }
 
     const campaignCourse = selectedCourse || stagedContacts[0]?.course || '';
-    const campaignAgentId = isUgCourse(campaignCourse) ? 270740 : (uni.agentId || 270604);
-    const botLabel = isUgCourse(campaignCourse) ? 'UG Bot (#270740)' : 'PG Bot (#270604)';
+    const campaignAgentId = isUgCourse(campaignCourse) ? 295245 : (uni.agentId || 295245);
+    const botLabel = isUgCourse(campaignCourse) ? 'UG Bot (#295245)' : 'PG Bot (#295245)';
 
     // Safely resolve and validate scheduled time
     let resolvedScheduledStartTime = null;
@@ -1782,7 +1818,7 @@ export default function App() {
         body: JSON.stringify({
           contacts: stagedContacts.map(c => {
             const cCourse = c.course || selectedCourse || '';
-            const cAgentId = isUgCourse(cCourse) ? 270740 : (uni.agentId || 270604);
+            const cAgentId = isUgCourse(cCourse) ? 295245 : (uni.agentId || 295245);
             return {
               phone: c.phone,
               formattedPhone: c.formattedPhone || (c.phone ? `+91${c.phone}` : ''),
@@ -2050,7 +2086,7 @@ export default function App() {
 
     const uni = universities.find(u => u.id === camp.universityId) || universities[0];
     const campaignCourse = camp.course || uncalled[0]?.course || '';
-    const campaignAgentId = camp.agentId || (isUgCourse(campaignCourse) ? 270740 : (uni?.agentId || 270604));
+    const campaignAgentId = camp.agentId || (isUgCourse(campaignCourse) ? 295245 : (uni?.agentId || 295245));
 
     try {
       const res = await fetch('/api/queue/start', {
@@ -2117,7 +2153,7 @@ export default function App() {
       universityId: camp.universityId || selectedUniversity,
       universityName: camp.universityName || 'Vidyavision AI',
       collegePlace: camp.collegePlace || '',
-      agentId: camp.agentId || 270740,
+      agentId: camp.agentId || 295245,
       course: c.course || camp.course || selectedCourse,
       email: c.email || '',
       state: c.state || '',
@@ -2723,7 +2759,7 @@ export default function App() {
     // (Google Sheets outcome columns — Program onwards — are untouched.)
     const isOutcomeKey = (key) => {
       const norm = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      return ['program', 'university', 'leadstatus', 'graduationstatus', 'admissiontimeline', 'entranceexam', 'counsellorfollowup', 'livetransferred', 'callduration', 'calldatetime', 'callsummary', 'callrecordingurl', 'calltranscriptfullconversation'].includes(norm);
+      return ['program', 'university', 'leadstatus', 'interestedcourse', 'entranceexam', 'reason', 'callanswered', 'graduationstatus', 'admissiontimeline', 'counsellorfollowup', 'livetransferred', 'callduration', 'calldatetime', 'callsummary', 'callrecordingurl', 'calltranscriptfullconversation'].includes(norm);
     };
 
     // Helper to find best matching value for a field from multiple object sources
@@ -2758,11 +2794,10 @@ export default function App() {
     const program = resolveField([call, call.extraFields, rf], ['program', 'course', 'degree', 'branch', 'specialization', 'target_course']);
 
     // AI Extracted Intelligence (OmniDimension Variables)
-    const graduationStatus = call.graduation_status || rf.graduation_status || call.educationStatus || '—';
-    const admissionTimeline = call.admission_timeline || rf.admission_timeline || call.timeline || '—';
+    const interestedCourse = call.interestedCourse || call.interested_course || rf['Interested Course'] || rf.interested_course || call.course || '—';
     const entranceExam = call.entrance_exam || rf.entrance_exam || call.entranceExam || '—';
-    const counsellorFollowup = isCounselorFollowupRequired(call) ? 'Yes' : 'No';
-    const liveTransferred = (String(call.call_transferred_status || rf.call_transfered_status || call.transferStatus || '').toLowerCase() === 'yes') ? 'Yes' : 'No';
+    const reasonVal = call.reason || rf.Reason || rf.reason || '—';
+    const callAnsweredDetail = call.callAnswered || call.call_answered || rf.call_answered || (isAns ? 'Answered' : 'Unanswered');
 
     // Call Duration & Date
     const rawDur = call.callDuration || call.duration || (rf && rf.call_duration_in_seconds) || '';
@@ -2835,11 +2870,10 @@ export default function App() {
     rowObj['Lead Status'] = leadStatusLabel;
 
     // AI Extracted Variables & Readiness Signals
-    rowObj['Graduation Status'] = graduationStatus;
-    rowObj['Admission Timeline'] = admissionTimeline;
+    rowObj['Interested Course'] = interestedCourse;
     rowObj['Entrance Exam'] = entranceExam;
-    rowObj['Counsellor Follow-up'] = counsellorFollowup;
-    rowObj['Live Transferred'] = liveTransferred;
+    rowObj['Reason'] = reasonVal;
+    rowObj['Call Answered'] = callAnsweredDetail;
     rowObj['Call Duration'] = formattedDuration;
     rowObj['Call Date & Time'] = callDateTime;
     rowObj['Call Summary'] = callSummary;
@@ -3200,7 +3234,7 @@ export default function App() {
     // Excel is kept verbatim (Email, State, District, etc.).
     const isOutcomeKey = (key) => {
       const norm = String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      return ['program', 'university', 'leadstatus', 'graduationstatus', 'admissiontimeline', 'entranceexam', 'counsellorfollowup', 'livetransferred', 'callduration', 'calldatetime', 'callsummary', 'callrecordingurl', 'calltranscriptfullconversation'].includes(norm);
+      return ['program', 'university', 'leadstatus', 'interestedcourse', 'entranceexam', 'reason', 'callanswered', 'graduationstatus', 'admissiontimeline', 'counsellorfollowup', 'livetransferred', 'callduration', 'calldatetime', 'callsummary', 'callrecordingurl', 'calltranscriptfullconversation'].includes(norm);
     };
 
     // Collect unique extra field keys with case & punctuation normalization
@@ -3376,10 +3410,10 @@ export default function App() {
         final_status: resolvedStatus || (isContactUnanswered ? CALL_OUTCOME_STATUS.NOT_ANSWERED : (matchedCall?.final_status || matchedCall?.finalStatus)),
         finalStatus: resolvedStatus || (isContactUnanswered ? CALL_OUTCOME_STATUS.NOT_ANSWERED : (matchedCall?.final_status || matchedCall?.finalStatus)),
         leadStatus: resolvedStatus || (isContactUnanswered ? CALL_OUTCOME_STATUS.NOT_ANSWERED : (matchedCall?.leadStatus || matchedCall?.finalStatus)),
-        graduation_status: c.graduationStatus || matchedCall?.graduation_status || rf.graduation_status || ev.graduation_status || matchedCall?.educationStatus || c.extraFields?.['Graduation Status'] || c.extraFields?.Graduation || '—',
-        admission_timeline: c.admissionTimeline || matchedCall?.admission_timeline || rf.admission_timeline || ev.admission_timeline || matchedCall?.timeline || c.extraFields?.['Admission Timeline'] || '—',
+        interestedCourse: c.interestedCourse || matchedCall?.interestedCourse || rf['Interested Course'] || rf.interested_course || ev['Interested Course'] || ev.interested_course || c.course || '—',
         entrance_exam: c.entranceExam || matchedCall?.entrance_exam || rf.entrance_exam || ev.entrance_exam || matchedCall?.entranceExam || c.extraFields?.['Entrance Exam'] || '—',
-        call_transferred_status: (c.transferStatus === 'Yes' || matchedCall?.call_transferred_status === 'Yes' || rf.call_transfered_status === 'Yes' || ev.call_transfered_status === 'Yes' || matchedCall?.transferStatus === 'Yes') ? 'Yes' : 'No',
+        reason: c.reason || matchedCall?.reason || rf.Reason || rf.reason || ev.Reason || ev.reason || '—',
+        callAnswered: c.callAnswered || matchedCall?.callAnswered || rf.call_answered || ev.call_answered || '—',
         callDuration: (matchedCall?.callDuration && matchedCall.callDuration !== '—') ? matchedCall.callDuration : (c.callDuration || '—'),
         duration: (matchedCall?.duration && matchedCall.duration !== '—') ? matchedCall.duration : (c.callDuration || '—'),
         callDate: matchedCall?.callDate || matchedCall?.time_of_call || rf.call_date || c.timestamp || camp.startedAt || '—',
@@ -3442,6 +3476,22 @@ export default function App() {
     };
   };
 
+  const filterCampaignContactsByDateRange = (contacts, camp) => {
+    if (!Array.isArray(contacts)) return [];
+    if (!campaignDownloadStartDate && !campaignDownloadEndDate) return contacts;
+    const startMs = campaignDownloadStartDate ? new Date(`${campaignDownloadStartDate}T00:00:00`).getTime() : null;
+    const endMs = campaignDownloadEndDate ? new Date(`${campaignDownloadEndDate}T23:59:59.999`).getTime() : null;
+    return contacts.filter(c => {
+      const rawDate = c.callDate || c.timestamp || camp?.startedAt;
+      if (!rawDate) return false;
+      const t = new Date(rawDate).getTime();
+      if (isNaN(t)) return false;
+      if (startMs !== null && t < startMs) return false;
+      if (endMs !== null && t > endMs) return false;
+      return true;
+    });
+  };
+
   // Export full campaign contacts and results to formatted Excel workbook (.xlsx) with all rich analytics columns
   const handleDownloadCampaignExcel = async (camp, onlyCompleted = false) => {
     if (!camp) return;
@@ -3450,13 +3500,13 @@ export default function App() {
       return;
     }
     try {
-      let contacts = camp.contacts || [];
+      let contacts = filterCampaignContactsByDateRange(camp.contacts || [], camp);
       if (onlyCompleted) {
         contacts = contacts.filter(c => c.status === 'completed' || (c.callOutcome && String(c.callOutcome).toLowerCase() === 'completed'));
       }
 
       if (contacts.length === 0) {
-        addToast(onlyCompleted ? 'No completed calls yet to export.' : 'No contacts found in campaign.', 'info');
+        addToast(onlyCompleted ? 'No completed calls yet to export.' : 'No contacts match the selected criteria/date range.', 'info');
         return;
       }
 
@@ -3567,10 +3617,14 @@ export default function App() {
       camp = campaigns.find(c => c.id === campOrId) || { id: campOrId, name: campaignName, contacts: [] };
     }
 
-    if (onlyCompleted && camp && Array.isArray(camp.contacts)) {
+    if (camp && Array.isArray(camp.contacts)) {
+      let filtered = filterCampaignContactsByDateRange(camp.contacts, camp);
+      if (onlyCompleted) {
+        filtered = filtered.filter(c => c.status === 'completed' || (c.callOutcome && String(c.callOutcome).toLowerCase() === 'completed'));
+      }
       camp = {
         ...camp,
-        contacts: camp.contacts.filter(c => c.status === 'completed' || (c.callOutcome && String(c.callOutcome).toLowerCase() === 'completed'))
+        contacts: filtered
       };
     }
 
@@ -4163,7 +4217,7 @@ export default function App() {
 
           {/* Logout Button */}
           <button
-            onClick={handleLogout}
+            onClick={requestLogout}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -4193,6 +4247,56 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Active Campaign Logout Confirmation Modal */}
+      {showLogoutConfirmModal && (
+        <div className="modal-overlay" onClick={() => setShowLogoutConfirmModal(false)}>
+          <div className="modal-content" style={{ maxWidth: '480px', width: '92%' }} onClick={e => e.stopPropagation()}>
+            <div className="modal-header" style={{ borderBottom: '1px solid var(--border)', paddingBottom: '0.85rem' }}>
+              <h2 style={{ fontSize: '1.1rem', fontWeight: '800', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#b45309' }}>
+                <AlertTriangle size={20} style={{ color: '#f59e0b' }} />
+                Calling Campaign In Progress
+              </h2>
+              <button className="modal-close" onClick={() => setShowLogoutConfirmModal(false)}>×</button>
+            </div>
+            <div className="modal-body" style={{ padding: '1.15rem 0' }}>
+              <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: '1.5' }}>
+                <strong>{campaignState?.campaignName || 'Your active campaign'}</strong> is currently{' '}
+                {campaignState?.isScheduled ? 'scheduled' : `running (${campaignState?.completedCount || 0}/${campaignState?.totalCount || 0} completed)`}.
+              </p>
+              <p style={{ margin: '0 0 1.25rem', fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: '1.45' }}>
+                Logging out will only sign you out of this screen—the server will continue dialing in the background unless you pause the campaign first.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ width: '100%', justifyContent: 'center', padding: '0.6rem 1rem', fontWeight: '700' }}
+                  onClick={() => { setShowLogoutConfirmModal(false); handleLogout(); }}
+                >
+                  Keep Running &amp; Logout
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center', padding: '0.6rem 1rem', fontWeight: '700', borderColor: '#f59e0b', color: '#b45309' }}
+                  onClick={handlePauseAndLogout}
+                >
+                  ⏸️ Pause Campaign &amp; Logout
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center', padding: '0.55rem 1rem' }}
+                  onClick={() => setShowLogoutConfirmModal(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Container */}
       <main className="main-content">
@@ -4880,48 +4984,6 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Active Contacts summary banner with Add More Files button */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', padding: '0.75rem 1rem', marginBottom: '1.25rem', backgroundColor: '#f8fafc', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.88rem', color: '#1b3b6f', fontWeight: '700' }}>
-                          👥 Current Staging Batch: {tempContacts.length} contacts
-                        </span>
-                        {tempContacts.some(c => c.source === 'campaign') && (
-                          <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', borderRadius: '4px', backgroundColor: 'rgba(99, 102, 241, 0.1)', color: '#4f46e5', fontWeight: '700', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
-                            Includes Past Campaign Contacts
-                          </span>
-                        )}
-                        {tempContacts.some(c => c.source === 'excel') && (
-                          <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', borderRadius: '4px', backgroundColor: 'rgba(16, 185, 129, 0.1)', color: '#047857', fontWeight: '700', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
-                            Includes Uploaded Excel Contacts
-                          </span>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ fontSize: '0.82rem', padding: '0.4rem 0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#ffffff', borderColor: '#cbd5e1', fontWeight: '600' }}
-                          onClick={() => addMoreFileInputRef.current?.click()}
-                          title="Upload an Excel or CSV file to add numbers to this campaign"
-                        >
-                          <FileSpreadsheet size={15} style={{ color: '#059669' }} />
-                          + Upload Excel/CSV to Add More Numbers
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ fontSize: '0.82rem', padding: '0.4rem 0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#ffffff', borderColor: '#cbd5e1', fontWeight: '600' }}
-                          onClick={() => setShowPastCampaignsModal(true)}
-                          title="Pick more students from existing campaigns"
-                        >
-                          <FolderOpen size={15} style={{ color: '#818cf8' }} />
-                          + Add More from Existing Campaigns
-                        </button>
-                      </div>
-                    </div>
-
                     {/* Campaign Name Input */}
                     <div style={{ marginBottom: '1.5rem', padding: '1rem', borderRadius: '10px', backgroundColor: 'rgba(99, 102, 241, 0.04)', border: '1px solid rgba(99, 102, 241, 0.2)' }}>
                       <label className="form-label" style={{ marginBottom: '0.4rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -4963,7 +5025,18 @@ export default function App() {
                           <input
                             className="form-input"
                             value={uniSearchDialer}
-                            onChange={(e) => setUniSearchDialer(e.target.value)}
+                            onChange={(e) => {
+                              const nextSearch = e.target.value;
+                              setUniSearchDialer(nextSearch);
+                              const q = nextSearch.trim().toLowerCase();
+                              const matches = q
+                                ? universities.filter(u => `${u.name} ${u.place || ''} ${u.languages || ''}`.toLowerCase().includes(q))
+                                : universities;
+                              if (matches.length > 0 && !matches.some(u => u.id === selectedUniversity)) {
+                                setSelectedUniversity(matches[0].id);
+                                setSelectedCourse('');
+                              }
+                            }}
                             placeholder={`Search ${universities.length} colleges...`}
                             style={{ paddingLeft: '2.3rem' }}
                           />
@@ -5008,7 +5081,7 @@ export default function App() {
                               {sel.place && <p style={{ fontSize: '0.8rem', color: '#818cf8', margin: '0.15rem 0', fontWeight: '600' }}>📍 {sel.place}</p>}
                               {sel.websiteUrl && <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: '0.1rem 0' }}>🔗 {sel.websiteUrl}</p>}
                               {sel.description && <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0', fontStyle: 'italic' }}>"{sel.description}"</p>}
-                              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: '0.25rem 0 0' }}>🗣️ {sel.languages || 'English, Hindi, Telugu'} • 🤖 Agent #{sel.agentId || 270604}</p>
+                              <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', margin: '0.25rem 0 0' }}>🗣️ {sel.languages || 'English, Hindi, Telugu'} • 🤖 Agent #{sel.agentId || 295245}</p>
                               <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0.15rem 0 0' }}>🕒 Created: {sel.createdAt ? new Date(sel.createdAt).toLocaleString() : '—'}</p>
                             </div>
                           </div>
@@ -5036,7 +5109,7 @@ export default function App() {
                         return (
                           <div style={{ marginTop: '1rem' }}>
                             <label className="form-label" style={{ marginBottom: '0.5rem', display: 'block' }}>
-                              Select Course {courses.length > 0 ? `(${courses.length} available)` : ''}:
+                              Select Program Type:
                             </label>
                             <select
                               className="form-input"
@@ -5044,13 +5117,12 @@ export default function App() {
                               onChange={(e) => setSelectedCourse(e.target.value)}
                               style={{ maxWidth: '420px', padding: '0.6rem 0.9rem', fontSize: '0.9rem', fontWeight: '600', cursor: 'pointer' }}
                             >
-                              <option value="">📚 General — no specific course (agent asks caller)</option>
-                              {courses.map(course => (
-                                <option key={course} value={course}>📚 {course}</option>
-                              ))}
+                              <option value="">📚 General — higher studies admission</option>
+                              <option value="UG Courses">🎓 UG Courses — degree or graduation admission</option>
+                              <option value="PG Courses">🎓 PG Courses — PG or Master&apos;s degree admission</option>
                             </select>
 
-                            {/* Dynamic Voice Bot Route indicator */}
+                            {/* Unified Voice Bot Route indicator */}
                             <div style={{
                               marginTop: '0.65rem',
                               display: 'inline-flex',
@@ -5060,21 +5132,21 @@ export default function App() {
                               borderRadius: '8px',
                               fontSize: '0.82rem',
                               fontWeight: '600',
-                              backgroundColor: isUgCourse(selectedCourse) ? 'rgba(16, 185, 129, 0.12)' : 'rgba(99, 102, 241, 0.12)',
-                              color: isUgCourse(selectedCourse) ? '#059669' : '#6366f1',
-                              border: isUgCourse(selectedCourse) ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(99, 102, 241, 0.3)'
+                              backgroundColor: 'rgba(99, 102, 241, 0.12)',
+                              color: '#6366f1',
+                              border: '1px solid rgba(99, 102, 241, 0.3)'
                             }}>
-                              <span>🤖 <b>Voice Bot Assigned:</b> {isUgCourse(selectedCourse) ? 'UG Admission Assistant (#270740)' : 'PG Admission Assistant (#270604)'}</span>
+                              <span>🤖 <b>Voice Bot Assigned:</b> Unified Admission Assistant (#295245)</span>
                               <span style={{
                                 fontSize: '0.72rem',
                                 padding: '0.15rem 0.45rem',
                                 borderRadius: '4px',
-                                backgroundColor: isUgCourse(selectedCourse) ? '#10b981' : '#6366f1',
+                                backgroundColor: '#6366f1',
                                 color: '#fff',
                                 textTransform: 'uppercase',
                                 letterSpacing: '0.03em'
                               }}>
-                                {isUgCourse(selectedCourse) ? 'UG Bot' : 'PG Bot'}
+                                {selectedCourse === 'UG Courses' ? 'UG Flow' : selectedCourse === 'PG Courses' ? 'PG Flow' : 'General Flow'}
                               </span>
                             </div>
 
@@ -5297,15 +5369,70 @@ export default function App() {
                             </tr>
                           </thead>
                           <tbody>
-                            {stagedContacts.map((c, idx) => (
-                              <tr key={c.id}>
+                            {stagedContacts.map((c, idx) => {
+                              const progTag = isUgCourse(c.course) ? 'UG' : (String(c.course || '').toLowerCase().includes('pg') || String(c.course || '').toLowerCase().includes('mba') || String(c.course || '').toLowerCase().includes('m.tech') || String(c.course || '').toLowerCase().includes('mca') ? 'PG' : 'General');
+                              return (
+                              <tr
+                                key={c.id}
+                                draggable
+                                onDragStart={() => setDraggedStagedIdx(idx)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={() => {
+                                  if (draggedStagedIdx !== null && draggedStagedIdx !== idx) {
+                                    moveStagedContact(draggedStagedIdx, idx);
+                                  }
+                                  setDraggedStagedIdx(null);
+                                }}
+                                onDragEnd={() => setDraggedStagedIdx(null)}
+                                style={{
+                                  cursor: 'grab',
+                                  opacity: draggedStagedIdx === idx ? 0.5 : 1,
+                                  transition: 'opacity 0.15s ease'
+                                }}
+                              >
                                 <td>
-                                  <span style={{ fontWeight: '700' }}>{idx + 1}</span>
-                                  {c.originalIndex && (
-                                    <span style={{ display: 'block', fontSize: '0.7rem', color: '#6366f1', fontWeight: '600' }} title="Contact number in original uploaded file">
-                                      #{c.originalIndex} (Row {c.excelRow || (c.originalIndex + 1)})
-                                    </span>
-                                  )}
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                                    <span style={{ color: '#94a3b8', fontSize: '0.82rem', userSelect: 'none' }} title="Drag to reorder">⋮⋮</span>
+                                    <span style={{ fontWeight: '700', minWidth: '18px' }}>{idx + 1}</span>
+                                    <div style={{ display: 'inline-flex', flexDirection: 'column', gap: '1px' }}>
+                                      <button
+                                        type="button"
+                                        disabled={idx === 0}
+                                        onClick={() => moveStagedContact(idx, idx - 1)}
+                                        title="Move up"
+                                        style={{
+                                          border: '1px solid #e2e8f0',
+                                          background: idx === 0 ? '#f8fafc' : '#ffffff',
+                                          color: idx === 0 ? '#cbd5e1' : '#475569',
+                                          borderRadius: '3px',
+                                          fontSize: '0.6rem',
+                                          lineHeight: 1,
+                                          padding: '1px 4px',
+                                          cursor: idx === 0 ? 'not-allowed' : 'pointer'
+                                        }}
+                                      >
+                                        ▲
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={idx === stagedContacts.length - 1}
+                                        onClick={() => moveStagedContact(idx, idx + 1)}
+                                        title="Move down"
+                                        style={{
+                                          border: '1px solid #e2e8f0',
+                                          background: idx === stagedContacts.length - 1 ? '#f8fafc' : '#ffffff',
+                                          color: idx === stagedContacts.length - 1 ? '#cbd5e1' : '#475569',
+                                          borderRadius: '3px',
+                                          fontSize: '0.6rem',
+                                          lineHeight: 1,
+                                          padding: '1px 4px',
+                                          cursor: idx === stagedContacts.length - 1 ? 'not-allowed' : 'pointer'
+                                        }}
+                                      >
+                                        ▼
+                                      </button>
+                                    </div>
+                                  </div>
                                 </td>
                                 <td style={{ fontFamily: 'var(--mono)', fontWeight: '700', fontSize: '0.92rem' }}>{c.formattedPhone}</td>
                                 <td style={{ fontWeight: '500' }}>
@@ -5334,12 +5461,12 @@ export default function App() {
                                     borderRadius: '6px',
                                     fontSize: '0.78rem',
                                     fontWeight: '600',
-                                    backgroundColor: isUgCourse(c.course) ? 'rgba(16, 185, 129, 0.1)' : 'rgba(99, 102, 241, 0.1)',
-                                    color: isUgCourse(c.course) ? '#059669' : '#6366f1',
-                                    border: isUgCourse(c.course) ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(99, 102, 241, 0.25)'
+                                    backgroundColor: progTag === 'UG' ? 'rgba(16, 185, 129, 0.1)' : progTag === 'PG' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(14, 165, 233, 0.1)',
+                                    color: progTag === 'UG' ? '#059669' : progTag === 'PG' ? '#6366f1' : '#0284c7',
+                                    border: progTag === 'UG' ? '1px solid rgba(16, 185, 129, 0.25)' : progTag === 'PG' ? '1px solid rgba(99, 102, 241, 0.25)' : '1px solid rgba(14, 165, 233, 0.25)'
                                   }}>
-                                    🤖 #{isUgCourse(c.course) ? '270740' : (c.agentId || '270604')}
-                                    <span style={{ fontSize: '0.7rem' }}>({isUgCourse(c.course) ? 'UG' : 'PG'})</span>
+                                    🤖 #{c.agentId || '295245'}
+                                    <span style={{ fontSize: '0.7rem' }}>({progTag})</span>
                                   </span>
                                 </td>
                                 <td>
@@ -5357,7 +5484,8 @@ export default function App() {
                                   </button>
                                 </td>
                               </tr>
-                            ))}
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
@@ -5839,7 +5967,7 @@ export default function App() {
                           </span>
                           <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                             Assigned Voice Bot: <b style={{ color: isUgCourse(selectedCourse || stagedContacts[0]?.course) ? '#059669' : '#6366f1' }}>
-                              {isUgCourse(selectedCourse || stagedContacts[0]?.course) ? '🤖 UG Admission Bot (#270740)' : '🤖 PG Admission Bot (#270604)'}
+                              {isUgCourse(selectedCourse || stagedContacts[0]?.course) ? '🤖 UG Admission Bot (#295245)' : '🤖 PG Admission Bot (#295245)'}
                             </b>
                           </span>
                           <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -6707,21 +6835,137 @@ export default function App() {
                       onClick={() => setShowCampaignsInDashboard(!showCampaignsInDashboard)}
                     >
                       {showCampaignsInDashboard ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      {showCampaignsInDashboard ? 'Hide Campaigns' : `Show Campaigns (${filteredCampaigns.length})`}
+                      {showCampaignsInDashboard ? 'Hide Campaigns' : 'Show Campaigns'}
                     </button>
                   </div>
 
-                  {showCampaignsInDashboard && (
+                  {showCampaignsInDashboard && (() => {
+                    const dateFilteredCampaigns = appliedPastCampRange.active
+                      ? filteredCampaigns.filter(camp => {
+                        if (!appliedPastCampRange.from && !appliedPastCampRange.to) return true;
+                        const rawDt = camp.startedAt || camp.createdAt || camp.timestamp;
+                        if (!rawDt) return false;
+                        const t = new Date(rawDt).getTime();
+                        if (isNaN(t)) return false;
+                        if (appliedPastCampRange.from) {
+                          const fromMs = new Date(`${appliedPastCampRange.from}T00:00:00`).getTime();
+                          if (t < fromMs) return false;
+                        }
+                        if (appliedPastCampRange.to) {
+                          const toMs = new Date(`${appliedPastCampRange.to}T23:59:59.999`).getTime();
+                          if (t > toMs) return false;
+                        }
+                        return true;
+                      })
+                      : [];
+
+                    const handleApplyPastCampRange = () => {
+                      if (!pastCampFromValid || !pastCampToValid) {
+                        addToast('Date format not correct. Please enter valid DD-MM-YYYY dates (year 2026 or later).', 'error');
+                        return;
+                      }
+                      if (pastCampFromDate && pastCampToDate && pastCampFromDate > pastCampToDate) {
+                        addToast('"From" date cannot be after "To" date.', 'error');
+                        return;
+                      }
+                      setAppliedPastCampRange({
+                        from: pastCampFromDate,
+                        to: pastCampToDate,
+                        active: true
+                      });
+                    };
+
+                    const handleResetPastCampRange = () => {
+                      setPastCampFromDate('');
+                      setPastCampToDate('');
+                      setPastCampFromValid(true);
+                      setPastCampToValid(true);
+                      setAppliedPastCampRange({ from: '', to: '', active: false });
+                    };
+
+                    return (
                     <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
-                      {filteredCampaigns.length === 0 ? (
+                      {/* Date Interval Filter Bar (DD-MM-YYYY, Years 2026+) */}
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        flexWrap: 'wrap',
+                        gap: '0.85rem',
+                        marginBottom: '1.15rem',
+                        padding: '0.85rem 1rem',
+                        borderRadius: '10px',
+                        backgroundColor: 'rgba(99, 102, 241, 0.06)',
+                        border: '1px solid rgba(99, 102, 241, 0.18)'
+                      }}>
+                        <CalendarDateInput
+                          label="From"
+                          value={pastCampFromDate}
+                          onChange={(iso, meta) => {
+                            setPastCampFromDate(iso);
+                            setPastCampFromValid(meta ? meta.isValid : true);
+                          }}
+                          minYear={2026}
+                          maxDate={pastCampToDate || ''}
+                        />
+                        <CalendarDateInput
+                          label="To"
+                          value={pastCampToDate}
+                          onChange={(iso, meta) => {
+                            setPastCampToDate(iso);
+                            setPastCampToValid(meta ? meta.isValid : true);
+                          }}
+                          minYear={2026}
+                          minDate={pastCampFromDate || '2026-01-01'}
+                        />
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ padding: '0.45rem 1.05rem', fontSize: '0.84rem', fontWeight: '700' }}
+                            onClick={handleApplyPastCampRange}
+                          >
+                            Show
+                          </button>
+
+                          {(appliedPastCampRange.active || pastCampFromDate || pastCampToDate) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: '0.45rem 0.8rem', fontSize: '0.82rem' }}
+                              onClick={handleResetPastCampRange}
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+
+                        {appliedPastCampRange.active && (
+                          <span style={{ marginLeft: 'auto', fontSize: '0.78rem', fontWeight: '700', color: '#4f46e5' }}>
+                            Showing {dateFilteredCampaigns.length} of {filteredCampaigns.length} campaigns
+                          </span>
+                        )}
+                      </div>
+
+                      {!appliedPastCampRange.active ? (
+                        <div style={{ textAlign: 'center', padding: '1.75rem 1rem', color: 'var(--text-muted)' }}>
+                          <Calendar size={32} style={{ margin: '0 auto 0.5rem', opacity: 0.55, color: '#6366f1' }} />
+                          <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: '600', color: 'var(--text-primary)' }}>
+                            Select a From and To date (DD-MM-YYYY) and click Show
+                          </p>
+                          <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem' }}>
+                            Only campaigns within your chosen date interval will be displayed here.
+                          </p>
+                        </div>
+                      ) : dateFilteredCampaigns.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)' }}>
                           <FolderOpen size={36} style={{ margin: '0 auto 0.5rem', opacity: 0.5 }} />
-                          <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: '600' }}>No campaigns found for current university filter.</p>
-                          <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem' }}>Run a campaign in Call Dialer or switch university filter to view campaigns.</p>
+                          <p style={{ margin: 0, fontSize: '0.9rem', fontWeight: '600' }}>No campaigns found for the selected date interval.</p>
+                          <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem' }}>Try another From / To range or click Reset.</p>
                         </div>
                       ) : (
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '1rem' }}>
-                          {filteredCampaigns.map((camp) => {
+                          {dateFilteredCampaigns.map((camp) => {
                             const isEditing = editingCampaignId === camp.id;
                             const campStarted = camp.startedAt ? new Date(camp.startedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
@@ -6913,7 +7157,8 @@ export default function App() {
                         </div>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
                 </div>
               );
             })()}
@@ -6986,24 +7231,6 @@ export default function App() {
                 <div className="metric-value" style={{ color: '#4ade80' }}>{interestedCount}</div>
                 <div className="metric-footer" style={{ color: '#86efac' }}>
                   {totalDispatchedCount > 0 ? `${Math.round((interestedCount / totalDispatchedCount) * 100)}% of Dispatched` : 'Explicitly interested'}
-                </div>
-              </div>
-
-              {/* Card 4b: CYAN - Application Sent via WhatsApp */}
-              <div
-                className={`metric-card ${dashboardFilter === CALL_OUTCOME_STATUS.APPLICATION_SENT ? 'active-metric-card' : ''}`}
-                style={{ borderColor: dashboardFilter === CALL_OUTCOME_STATUS.APPLICATION_SENT ? '#06b6d4' : 'rgba(6, 182, 212, 0.3)' }}
-                onClick={() => setDashboardFilter(CALL_OUTCOME_STATUS.APPLICATION_SENT)}
-              >
-                <div className="metric-header">
-                  <span className="metric-title" style={{ color: '#06b6d4' }}>📩 Application Sent</span>
-                  <div className="metric-icon" style={{ backgroundColor: 'rgba(6, 182, 212, 0.18)', color: '#06b6d4' }}>
-                    <FileCheck size={20} />
-                  </div>
-                </div>
-                <div className="metric-value" style={{ color: '#06b6d4' }}>{applicationSentCount}</div>
-                <div className="metric-footer" style={{ color: '#67e8f9' }}>
-                  {totalDispatchedCount > 0 ? `${Math.round((applicationSentCount / totalDispatchedCount) * 100)}% of Dispatched` : 'WhatsApp link sent'}
                 </div>
               </div>
 
@@ -7092,24 +7319,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Card 10: SECONDARY METRIC - Counsellor Follow-up */}
-              <div
-                className={`metric-card ${dashboardFilter === 'COUNSELOR_FOLLOWUP' ? 'active-metric-card' : ''}`}
-                style={{ borderColor: dashboardFilter === 'COUNSELOR_FOLLOWUP' ? '#2dd4bf' : 'rgba(45, 212, 191, 0.3)' }}
-                onClick={() => setDashboardFilter('COUNSELOR_FOLLOWUP')}
-              >
-                <div className="metric-header">
-                  <span className="metric-title" style={{ color: '#2dd4bf' }}>☎ Counsellor Follow-up</span>
-                  <div className="metric-icon" style={{ backgroundColor: 'rgba(45, 212, 191, 0.18)', color: '#2dd4bf' }}>
-                    <PhoneForwarded size={20} />
-                  </div>
-                </div>
-                <div className="metric-value" style={{ color: '#2dd4bf' }}>{counselorFollowupCount}</div>
-                <div className="metric-footer" style={{ color: '#5eead4' }}>
-                  {interestedCount > 0 ? `${Math.round((counselorFollowupCount / interestedCount) * 100)}% of Interested` : 'Secondary Action'}
-                </div>
-              </div>
-
             </div>
 
             {/* Admission Conversion Funnel & Call Outcome Distribution Row */}
@@ -7127,149 +7336,130 @@ export default function App() {
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Click stage or disposition to filter</span>
                 </div>
 
-                {/* 4 True Progressive Funnel Stages */}
+                {/* 5 Progressive Funnel Stages */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', width: '100%' }}>
+                  {(() => {
+                    const pipelineStages = [
+                      {
+                        label: '1. Total Dispatched',
+                        filterKey: 'ALL',
+                        count: totalDispatchedCount,
+                        pct: totalDispatchedCount > 0 ? 100 : 0,
+                        pctSuffix: '(100%)',
+                        labelColor: '#4f46e5',
+                        defaultFill: 'rgba(99, 102, 241, 0.28)',
+                        activeFill: '#6366f1',
+                        rowBg: 'rgba(99, 102, 241, 0.08)',
+                        accentColor: '#6366f1'
+                      },
+                      {
+                        label: '2. Calls Connected',
+                        filterKey: 'ANSWERED',
+                        count: answeredCount,
+                        pct: totalDispatchedCount > 0 ? (answeredCount / totalDispatchedCount) * 100 : 0,
+                        pctSuffix: totalDispatchedCount > 0 ? `(${Math.round((answeredCount / totalDispatchedCount) * 100)}% reach)` : '',
+                        labelColor: '#0d9488',
+                        defaultFill: 'rgba(20, 184, 166, 0.28)',
+                        activeFill: '#14b8a6',
+                        rowBg: 'rgba(20, 184, 166, 0.08)',
+                        accentColor: '#14b8a6'
+                      },
+                      {
+                        label: '3. Qualified / Interested',
+                        filterKey: CALL_OUTCOME_STATUS.INTERESTED,
+                        count: interestedCount,
+                        pct: answeredCount > 0 ? (interestedCount / answeredCount) * 100 : 0,
+                        pctSuffix: answeredCount > 0 ? `(${Math.round((interestedCount / answeredCount) * 100)}% of connected)` : '',
+                        labelColor: '#16a34a',
+                        defaultFill: 'rgba(34, 197, 94, 0.28)',
+                        activeFill: '#22c55e',
+                        rowBg: 'rgba(34, 197, 94, 0.08)',
+                        accentColor: '#22c55e'
+                      },
+                      {
+                        label: '4. Callback / Follow-up',
+                        filterKey: CALL_OUTCOME_STATUS.CALLBACK,
+                        count: callbackCount,
+                        pct: answeredCount > 0 ? Math.min(100, (callbackCount / answeredCount) * 100) : 0,
+                        pctSuffix: answeredCount > 0 ? `(${Math.round((callbackCount / answeredCount) * 100)}% of connected)` : '',
+                        labelColor: '#d97706',
+                        defaultFill: 'rgba(245, 158, 11, 0.28)',
+                        activeFill: '#f59e0b',
+                        rowBg: 'rgba(245, 158, 11, 0.08)',
+                        accentColor: '#f59e0b'
+                      },
+                      {
+                        label: '5. Not Interested',
+                        filterKey: CALL_OUTCOME_STATUS.NOT_INTERESTED,
+                        count: notInterestedCount,
+                        pct: answeredCount > 0 ? Math.min(100, (notInterestedCount / answeredCount) * 100) : 0,
+                        pctSuffix: answeredCount > 0 ? `(${Math.round((notInterestedCount / answeredCount) * 100)}% of connected)` : '',
+                        labelColor: '#dc2626',
+                        defaultFill: 'rgba(239, 68, 68, 0.28)',
+                        activeFill: '#ef4444',
+                        rowBg: 'rgba(239, 68, 68, 0.08)',
+                        accentColor: '#ef4444'
+                      }
+                    ];
+                    const isStageFiltered = pipelineStages.some(s => s.filterKey !== 'ALL' && dashboardFilter === s.filterKey);
 
-                  {/* Stage 1: Total Dispatched */}
-                  <div
-                    onClick={() => setDashboardFilter('ALL')}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                      cursor: 'pointer',
-                      padding: '0.25rem 0.45rem',
-                      borderRadius: '6px',
-                      backgroundColor: dashboardFilter === 'ALL' ? 'rgba(129, 140, 248, 0.12)' : 'transparent',
-                      borderLeft: dashboardFilter === 'ALL' ? '3px solid #818cf8' : '3px solid transparent'
-                    }}
-                  >
-                    <div style={{ width: '155px', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: '700' }}>
-                      1. Total Dispatched
-                    </div>
-                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', borderRadius: '4px', height: '26px', position: 'relative', overflow: 'hidden' }}>
-                      <div style={{ width: '100%', backgroundColor: 'rgba(129, 140, 248, 0.4)', height: '100%' }}></div>
-                      <span style={{ position: 'absolute', left: '10px', top: '4px', fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
-                        {totalDispatchedCount} leads (100%)
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Stage 2: Connected / Answered */}
-                  <div
-                    onClick={() => setDashboardFilter('ANSWERED')}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                      cursor: 'pointer',
-                      padding: '0.25rem 0.45rem',
-                      borderRadius: '6px',
-                      backgroundColor: dashboardFilter === 'ANSWERED' ? 'rgba(45, 212, 191, 0.12)' : 'transparent',
-                      borderLeft: dashboardFilter === 'ANSWERED' ? '3px solid #2dd4bf' : '3px solid transparent'
-                    }}
-                  >
-                    <div style={{ width: '155px', fontSize: '0.8rem', color: '#2dd4bf', fontWeight: '700' }}>
-                      2. Calls Connected
-                    </div>
-                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', borderRadius: '4px', height: '26px', position: 'relative', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${totalDispatchedCount > 0 ? (answeredCount / totalDispatchedCount) * 100 : 0}%`,
-                        backgroundColor: 'rgba(45, 212, 191, 0.4)',
-                        height: '100%'
-                      }}></div>
-                      <span style={{ position: 'absolute', left: '10px', top: '4px', fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
-                        {answeredCount} leads {totalDispatchedCount > 0 && `(${Math.round((answeredCount / totalDispatchedCount) * 100)}% reach)`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Stage 3: Qualified / Interested */}
-                  <div
-                    onClick={() => setDashboardFilter(CALL_OUTCOME_STATUS.INTERESTED)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                      cursor: 'pointer',
-                      padding: '0.25rem 0.45rem',
-                      borderRadius: '6px',
-                      backgroundColor: dashboardFilter === CALL_OUTCOME_STATUS.INTERESTED ? 'rgba(74, 222, 128, 0.12)' : 'transparent',
-                      borderLeft: dashboardFilter === CALL_OUTCOME_STATUS.INTERESTED ? '3px solid #4ade80' : '3px solid transparent'
-                    }}
-                  >
-                    <div style={{ width: '155px', fontSize: '0.8rem', color: '#4ade80', fontWeight: '700' }}>
-                      3. Qualified / Interested
-                    </div>
-                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', borderRadius: '4px', height: '26px', position: 'relative', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${answeredCount > 0 ? (interestedCount / answeredCount) * 100 : 0}%`,
-                        backgroundColor: 'rgba(74, 222, 128, 0.4)',
-                        height: '100%'
-                      }}></div>
-                      <span style={{ position: 'absolute', left: '10px', top: '4px', fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
-                        {interestedCount} leads {answeredCount > 0 && `(${Math.round((interestedCount / answeredCount) * 100)}% of connected)`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Stage 4: Application Sent */}
-                  <div
-                    onClick={() => setDashboardFilter(CALL_OUTCOME_STATUS.APPLICATION_SENT)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.75rem',
-                      cursor: 'pointer',
-                      padding: '0.25rem 0.45rem',
-                      borderRadius: '6px',
-                      backgroundColor: dashboardFilter === CALL_OUTCOME_STATUS.APPLICATION_SENT ? 'rgba(6, 182, 212, 0.12)' : 'transparent',
-                      borderLeft: dashboardFilter === CALL_OUTCOME_STATUS.APPLICATION_SENT ? '3px solid #06b6d4' : '3px solid transparent'
-                    }}
-                  >
-                    <div style={{ width: '155px', fontSize: '0.8rem', color: '#06b6d4', fontWeight: '700' }}>
-                      4. Application Sent
-                    </div>
-                    <div style={{ flex: 1, backgroundColor: 'rgba(255, 255, 255, 0.05)', borderRadius: '4px', height: '26px', position: 'relative', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${interestedCount > 0 ? Math.min(100, (applicationSentCount / interestedCount) * 100) : (answeredCount > 0 ? (applicationSentCount / answeredCount) * 100 : 0)}%`,
-                        backgroundColor: 'rgba(6, 182, 212, 0.4)',
-                        height: '100%'
-                      }}></div>
-                      <span style={{ position: 'absolute', left: '10px', top: '4px', fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
-                        {applicationSentCount} leads {interestedCount > 0 && `(${Math.round((applicationSentCount / interestedCount) * 100)}% of interested)`}
-                      </span>
-                    </div>
-                  </div>
-
+                    return pipelineStages.map(stage => {
+                      const isSelected = dashboardFilter === stage.filterKey && (stage.filterKey !== 'ALL' || !isStageFiltered);
+                      const isDimmed = isStageFiltered && dashboardFilter !== stage.filterKey;
+                      const leadWord = stage.count === 1 ? 'lead' : 'leads';
+                      return (
+                        <div
+                          key={stage.filterKey}
+                          onClick={() => setDashboardFilter(dashboardFilter === stage.filterKey && stage.filterKey !== 'ALL' ? 'ALL' : stage.filterKey)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.75rem',
+                            cursor: 'pointer',
+                            padding: '0.3rem 0.5rem',
+                            borderRadius: '6px',
+                            backgroundColor: isSelected && stage.filterKey !== 'ALL' ? stage.rowBg : 'transparent',
+                            borderLeft: isSelected ? `3px solid ${stage.accentColor}` : '3px solid transparent',
+                            opacity: isDimmed ? 0.45 : 1,
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          <div style={{ width: '160px', fontSize: '0.8rem', color: stage.labelColor, fontWeight: '700', flexShrink: 0 }}>
+                            {stage.label}
+                          </div>
+                          <div style={{ flex: 1, backgroundColor: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '6px', height: '28px', position: 'relative', overflow: 'hidden' }}>
+                            <div style={{
+                              width: `${stage.pct}%`,
+                              backgroundColor: isSelected && stage.filterKey !== 'ALL' ? stage.activeFill : stage.defaultFill,
+                              height: '100%',
+                              transition: 'width 0.3s ease, background-color 0.2s ease'
+                            }} />
+                            <span style={{
+                              position: 'absolute',
+                              left: '10px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              fontSize: '0.78rem',
+                              fontWeight: '700',
+                              color: '#0f172a',
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {stage.count} {leadWord} {stage.pctSuffix}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
 
-                {/* Secondary Call Dispositions & Counsellor Pipeline Chips */}
+                {/* Secondary Call Dispositions & Pipeline Actions */}
                 <div style={{ marginTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.07)', paddingTop: '0.85rem' }}>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: '700', textTransform: 'uppercase', marginBottom: '0.5rem', letterSpacing: '0.04em' }}>
                     Secondary Dispositions & Pipeline Actions
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '0.5rem' }}>
-                    {/* Callback */}
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === CALL_OUTCOME_STATUS.CALLBACK ? 'ALL' : CALL_OUTCOME_STATUS.CALLBACK)}
-                      style={{
-                        padding: '0.45rem 0.6rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === CALL_OUTCOME_STATUS.CALLBACK ? '1px solid #fbbf24' : '1px solid var(--border)',
-                        backgroundColor: dashboardFilter === CALL_OUTCOME_STATUS.CALLBACK ? 'rgba(245, 158, 11, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: '600' }}>📞 Callback</span>
-                      <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#fbbf24', fontFamily: 'var(--mono)' }}>{callbackCount}</span>
-                    </button>
-
                     {/* Already Applied */}
                     <button
                       onClick={() => setDashboardFilter(dashboardFilter === CALL_OUTCOME_STATUS.ALREADY_APPLIED ? 'ALL' : CALL_OUTCOME_STATUS.ALREADY_APPLIED)}
@@ -7308,44 +7498,6 @@ export default function App() {
                       <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#a855f7', fontFamily: 'var(--mono)' }}>{alreadyJoinedCount}</span>
                     </button>
 
-                    {/* Counsellor Follow-up */}
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'COUNSELOR_FOLLOWUP' ? 'ALL' : 'COUNSELOR_FOLLOWUP')}
-                      style={{
-                        padding: '0.45rem 0.6rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'COUNSELOR_FOLLOWUP' ? '1px solid #2dd4bf' : '1px solid var(--border)',
-                        backgroundColor: dashboardFilter === 'COUNSELOR_FOLLOWUP' ? 'rgba(45, 212, 191, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.76rem', color: '#2dd4bf', fontWeight: '600' }}>☎️ Counsellor</span>
-                      <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#2dd4bf', fontFamily: 'var(--mono)' }}>{counselorFollowupCount}</span>
-                    </button>
-
-                    {/* Not Interested */}
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === CALL_OUTCOME_STATUS.NOT_INTERESTED ? 'ALL' : CALL_OUTCOME_STATUS.NOT_INTERESTED)}
-                      style={{
-                        padding: '0.45rem 0.6rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === CALL_OUTCOME_STATUS.NOT_INTERESTED ? '1px solid #f87171' : '1px solid var(--border)',
-                        backgroundColor: dashboardFilter === CALL_OUTCOME_STATUS.NOT_INTERESTED ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.76rem', color: '#f87171', fontWeight: '600' }}>🔴 Declined</span>
-                      <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#f87171', fontFamily: 'var(--mono)' }}>{notInterestedCount}</span>
-                    </button>
-
                     {/* Wrong / Invalid */}
                     <button
                       onClick={() => setDashboardFilter(dashboardFilter === CALL_OUTCOME_STATUS.WRONG_NUMBER_INVALID ? 'ALL' : CALL_OUTCOME_STATUS.WRONG_NUMBER_INVALID)}
@@ -7364,6 +7516,25 @@ export default function App() {
                       <span style={{ fontSize: '0.76rem', color: '#fb923c', fontWeight: '600' }}>⚠️ Invalid</span>
                       <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#fb923c', fontFamily: 'var(--mono)' }}>{wrongNumberCount}</span>
                     </button>
+
+                    {/* Not Answered */}
+                    <button
+                      onClick={() => setDashboardFilter(dashboardFilter === CALL_OUTCOME_STATUS.NOT_ANSWERED ? 'ALL' : CALL_OUTCOME_STATUS.NOT_ANSWERED)}
+                      style={{
+                        padding: '0.45rem 0.6rem',
+                        borderRadius: '6px',
+                        border: dashboardFilter === CALL_OUTCOME_STATUS.NOT_ANSWERED ? '1px solid #64748b' : '1px solid var(--border)',
+                        backgroundColor: dashboardFilter === CALL_OUTCOME_STATUS.NOT_ANSWERED ? 'rgba(100, 116, 139, 0.15)' : 'rgba(255, 255, 255, 0.02)',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <span style={{ fontSize: '0.76rem', color: '#64748b', fontWeight: '600' }}>❌ Not Answered</span>
+                      <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#64748b', fontFamily: 'var(--mono)' }}>{unansweredCount}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -7373,7 +7544,6 @@ export default function App() {
               <CallOutcomePieChart
                 statusCounts={{
                   [CALL_OUTCOME_STATUS.INTERESTED]: interestedCount,
-                  [CALL_OUTCOME_STATUS.APPLICATION_SENT]: applicationSentCount,
                   [CALL_OUTCOME_STATUS.CALLBACK]: callbackCount,
                   [CALL_OUTCOME_STATUS.ALREADY_APPLIED]: alreadyAppliedCount,
                   [CALL_OUTCOME_STATUS.ALREADY_JOINED]: alreadyJoinedCount,
@@ -7385,191 +7555,6 @@ export default function App() {
                 onSelectStatus={setDashboardFilter}
               />
 
-            </div>
-
-            {/* AI Student Profile & Readiness Signals (OmniDimension Extracted Intelligence) */}
-            <div className="card" style={{ marginTop: '1.25rem', padding: '1.25rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <div style={{ padding: '0.35rem', borderRadius: '8px', backgroundColor: 'rgba(99, 102, 241, 0.15)', color: 'var(--accent)', display: 'flex' }}>
-                    <BookOpen size={18} />
-                  </div>
-                  <div>
-                    <h2 className="card-title" style={{ fontSize: '1rem', margin: 0 }}>
-                      AI Student Profile & Readiness Signals
-                    </h2>
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                      Variables automatically extracted by Voice AI • Click any signal to filter student table
-                    </span>
-                  </div>
-                </div>
-
-                {['GRAD_FINAL_YEAR', 'GRAD_COMPLETED', 'TIMELINE_IMMEDIATE', 'TIMELINE_NEXT_YEAR', 'EXAM_MENTIONED', 'LIVE_TRANSFERRED'].includes(dashboardFilter) && (
-                  <button
-                    className="btn btn-secondary"
-                    style={{ padding: '0.3rem 0.75rem', fontSize: '0.76rem' }}
-                    onClick={() => setDashboardFilter('ALL')}
-                  >
-                    Reset Signal Filter
-                  </button>
-                )}
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.85rem' }}>
-                {/* 1. Graduation Status */}
-                <div style={{ padding: '0.9rem', borderRadius: '8px', backgroundColor: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <GraduationCap size={16} style={{ color: '#818cf8' }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>Graduation Status</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'GRAD_FINAL_YEAR' ? 'ALL' : 'GRAD_FINAL_YEAR')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'GRAD_FINAL_YEAR' ? '1px solid #818cf8' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'GRAD_FINAL_YEAR' ? 'rgba(129, 140, 248, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.78rem', color: dashboardFilter === 'GRAD_FINAL_YEAR' ? '#818cf8' : 'var(--text-secondary)' }}>🎓 Final Year</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#818cf8', fontFamily: 'var(--mono)' }}>{finalYearGradCount}</span>
-                    </button>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'GRAD_COMPLETED' ? 'ALL' : 'GRAD_COMPLETED')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'GRAD_COMPLETED' ? '1px solid #818cf8' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'GRAD_COMPLETED' ? 'rgba(129, 140, 248, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.78rem', color: dashboardFilter === 'GRAD_COMPLETED' ? '#818cf8' : 'var(--text-secondary)' }}>📜 Completed Degree</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#818cf8', fontFamily: 'var(--mono)' }}>{completedGradCount}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. Admission Timeline */}
-                <div style={{ padding: '0.9rem', borderRadius: '8px', backgroundColor: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <Calendar size={16} style={{ color: '#2dd4bf' }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>Admission Timeline</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'TIMELINE_IMMEDIATE' ? 'ALL' : 'TIMELINE_IMMEDIATE')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'TIMELINE_IMMEDIATE' ? '1px solid #2dd4bf' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'TIMELINE_IMMEDIATE' ? 'rgba(45, 212, 191, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.78rem', color: dashboardFilter === 'TIMELINE_IMMEDIATE' ? '#2dd4bf' : 'var(--text-secondary)' }}>⚡ Immediate (2026)</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2dd4bf', fontFamily: 'var(--mono)' }}>{immediateTimelineCount}</span>
-                    </button>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'TIMELINE_NEXT_YEAR' ? 'ALL' : 'TIMELINE_NEXT_YEAR')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'TIMELINE_NEXT_YEAR' ? '1px solid #2dd4bf' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'TIMELINE_NEXT_YEAR' ? 'rgba(45, 212, 191, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <span style={{ fontSize: '0.78rem', color: dashboardFilter === 'TIMELINE_NEXT_YEAR' ? '#2dd4bf' : 'var(--text-secondary)' }}>📅 Next Year (2027)</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#2dd4bf', fontFamily: 'var(--mono)' }}>{nextYearTimelineCount}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Entrance Exam Mentioned */}
-                <div style={{ padding: '0.9rem', borderRadius: '8px', backgroundColor: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <FileCheck size={16} style={{ color: '#fbbf24' }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>Entrance Exam Discussed</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'EXAM_MENTIONED' ? 'ALL' : 'EXAM_MENTIONED')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'EXAM_MENTIONED' ? '1px solid #fbbf24' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'EXAM_MENTIONED' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontSize: '0.78rem', color: dashboardFilter === 'EXAM_MENTIONED' ? '#fbbf24' : 'var(--text-secondary)' }}>📝 Exam Disclosed</div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>CAT, MAT, ICET, etc.</div>
-                      </div>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#fbbf24', fontFamily: 'var(--mono)' }}>{entranceExamCount}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 4. Live Counsellor Transfer */}
-                <div style={{ padding: '0.9rem', borderRadius: '8px', backgroundColor: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.65rem' }}>
-                    <PhoneForwarded size={16} style={{ color: '#06b6d4' }} />
-                    <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>Live Counsellor Transfer</span>
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    <button
-                      onClick={() => setDashboardFilter(dashboardFilter === 'LIVE_TRANSFERRED' ? 'ALL' : 'LIVE_TRANSFERRED')}
-                      style={{
-                        padding: '0.4rem 0.65rem',
-                        borderRadius: '6px',
-                        border: dashboardFilter === 'LIVE_TRANSFERRED' ? '1px solid #06b6d4' : '1px solid rgba(255, 255, 255, 0.06)',
-                        backgroundColor: dashboardFilter === 'LIVE_TRANSFERRED' ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.02)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontSize: '0.78rem', color: dashboardFilter === 'LIVE_TRANSFERRED' ? '#06b6d4' : 'var(--text-secondary)' }}>🔀 Transferred Live</div>
-                        <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>Hot caller transferred</div>
-                      </div>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#06b6d4', fontFamily: 'var(--mono)' }}>{liveTransferredCount}</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
             </div>
 
             {/* Filtered Data Section */}
@@ -7634,7 +7619,6 @@ export default function App() {
                     <option value="ALL">All Outcomes & Statuses</option>
                     <optgroup label="Primary Final Outcomes">
                       <option value={CALL_OUTCOME_STATUS.INTERESTED}>Interested</option>
-                      <option value={CALL_OUTCOME_STATUS.APPLICATION_SENT}>Application Sent</option>
                       <option value={CALL_OUTCOME_STATUS.CALLBACK}>Callback</option>
                       <option value={CALL_OUTCOME_STATUS.ALREADY_APPLIED}>Already Applied</option>
                       <option value={CALL_OUTCOME_STATUS.ALREADY_JOINED}>Already Joined</option>
@@ -7790,9 +7774,11 @@ export default function App() {
                       <tr>
                         <th>Student Profile</th>
                         <th>University</th>
+                        <th>Program</th>
                         <th>Call Date & Duration</th>
+                        <th>Interested Course</th>
                         <th>Lead Outcome</th>
-                        <th>AI Feedback & Signals</th>
+                        <th>Reason</th>
                         <th>Actions</th>
                       </tr>
                     </thead>
@@ -7803,8 +7789,49 @@ export default function App() {
                         const statusInfo = getStatusDisplay(primaryStatus);
                         const uniId = getCallUniversityId(call);
                         const uniDisplayName = getUniversityName(uniId);
-                        const isCounselorReq = isCounselorFollowupRequired(call);
                         const rawDuration = call.callDuration || call.duration || (call.rawFields && call.rawFields.call_duration_in_seconds);
+                        const rf = call.rawFields || {};
+
+                        // Program type badge: UG, PG, or General
+                        const rawProg = String(call.program || call.program_type || rf.program_type || call.course || '').trim();
+                        const programLabel = isUgCourse(rawProg)
+                          ? 'UG'
+                          : (rawProg.toLowerCase().includes('pg') || rawProg.toLowerCase().includes('mba') || rawProg.toLowerCase().includes('m.tech') || rawProg.toLowerCase().includes('mtech') || rawProg.toLowerCase().includes('mca') || rawProg.toLowerCase().includes('master'))
+                            ? 'PG'
+                            : 'General';
+
+                        // Specific outcome label for Voicemail / IVR / Busy
+                        const ansVal = String(call.callAnswered || call.call_answered || rf.call_answered || '').trim().toLowerCase();
+                        const rawOutcomeStr = String(call.callOutcome || call.call_status || call.status || '').toLowerCase();
+                        let outcomeLabel = statusInfo.label;
+                        let outcomeIcon = statusInfo.icon;
+                        if (primaryStatus === CALL_OUTCOME_STATUS.NOT_ANSWERED) {
+                          if (ansVal.includes('voicemail') || rawOutcomeStr.includes('voicemail')) {
+                            outcomeLabel = 'Voicemail';
+                            outcomeIcon = '📭';
+                          } else if (ansVal.includes('ivr') || rawOutcomeStr.includes('ivr')) {
+                            outcomeLabel = 'IVR';
+                            outcomeIcon = '🤖';
+                          } else if (ansVal.includes('busy') || rawOutcomeStr.includes('busy')) {
+                            outcomeLabel = 'Busy';
+                            outcomeIcon = '📵';
+                          }
+                        }
+
+                        // Interested Course from Google Sheets / OmniDimension
+                        const rawInterestedCourse = String(call.interestedCourse || call.interested_course || rf['Interested Course'] || rf.interested_course || '').trim();
+                        const displayInterestedCourse = (rawInterestedCourse && rawInterestedCourse !== '—' && rawInterestedCourse.toLowerCase() !== 'not provided' && rawInterestedCourse.toLowerCase() !== 'na')
+                          ? rawInterestedCourse
+                          : '—';
+
+                        // Reason from Google Sheets:
+                        // - Interested: show real reason if present, otherwise '—'
+                        // - Other outcomes (Not Interested, Callback, etc.): show real reason or 'Not provided'
+                        const rawReason = String(call.reason || rf.Reason || rf.reason || '').trim();
+                        const hasRealReason = Boolean(rawReason && rawReason !== '—' && rawReason.toLowerCase() !== 'not provided' && rawReason.toLowerCase() !== 'na');
+                        const displayReason = primaryStatus === CALL_OUTCOME_STATUS.INTERESTED
+                          ? (hasRealReason ? rawReason : '—')
+                          : (hasRealReason ? rawReason : 'Not provided');
 
                         return (
                           <tr key={call.id}>
@@ -7812,22 +7839,6 @@ export default function App() {
                             <td>
                               <div style={{ fontWeight: '700', fontSize: '0.92rem', color: 'var(--text-primary)' }}>{call.studentName}</div>
                               <div style={{ fontSize: '0.8rem', color: '#a5b4fc', fontFamily: 'var(--mono)' }}>{call.contactNumber}</div>
-                              {(call.course || call.program) && (call.course !== '—' || call.program !== '—') && (
-                                <div style={{ marginTop: '0.25rem' }}>
-                                  <span style={{
-                                    fontSize: '0.7rem',
-                                    fontWeight: '600',
-                                    padding: '0.12rem 0.45rem',
-                                    borderRadius: '4px',
-                                    backgroundColor: 'rgba(99, 102, 241, 0.12)',
-                                    color: '#a5b4fc',
-                                    border: '1px solid rgba(99, 102, 241, 0.25)',
-                                    display: 'inline-block'
-                                  }}>
-                                    📚 {call.course && call.course !== '—' ? call.course : call.program}
-                                  </span>
-                                </div>
-                              )}
                               {call.email && call.email !== '—' && (
                                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>{call.email}</div>
                               )}
@@ -7835,22 +7846,34 @@ export default function App() {
 
                             {/* 2. University */}
                             <td>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                                <span className="college-badge" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-                                  🏫 {uniDisplayName}
-                                </span>
-                                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                                  {call.botName && call.botName !== '—' ? call.botName : 'Outbound Campaign'}
-                                </span>
-                              </div>
+                              <span className="college-badge" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                                🏫 {uniDisplayName}
+                              </span>
                             </td>
 
-                            {/* 3. Call Date & Duration */}
+                            {/* 3. Program (UG / PG / General) */}
+                            <td>
+                              <span style={{
+                                fontSize: '0.74rem',
+                                fontWeight: '700',
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '5px',
+                                backgroundColor: programLabel === 'UG' ? 'rgba(16, 185, 129, 0.14)' : programLabel === 'PG' ? 'rgba(99, 102, 241, 0.14)' : 'rgba(14, 165, 233, 0.14)',
+                                color: programLabel === 'UG' ? '#059669' : programLabel === 'PG' ? '#4f46e5' : '#0284c7',
+                                border: `1px solid ${programLabel === 'UG' ? 'rgba(16, 185, 129, 0.45)' : programLabel === 'PG' ? 'rgba(99, 102, 241, 0.45)' : 'rgba(14, 165, 233, 0.45)'}`,
+                                display: 'inline-block',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                {programLabel}
+                              </span>
+                            </td>
+
+                            {/* 4. Call Date & Duration */}
                             <td>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', fontSize: '0.82rem' }}>
                                 <span style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
                                   {call.callDate !== '—' && !isNaN(new Date(call.callDate).getTime())
-                                    ? new Date(call.callDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                                    ? `${new Date(call.callDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}, ${new Date(call.callDate).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
                                     : (call.callDate || '—')}
                                 </span>
                                 <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontFamily: 'var(--mono)' }}>
@@ -7859,7 +7882,28 @@ export default function App() {
                               </div>
                             </td>
 
-                            {/* 4. Lead Outcome */}
+                            {/* 5. Interested Course */}
+                            <td>
+                              {displayInterestedCourse !== '—' ? (
+                                <span style={{
+                                  fontSize: '0.76rem',
+                                  fontWeight: '700',
+                                  padding: '0.2rem 0.55rem',
+                                  borderRadius: '5px',
+                                  backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                                  color: '#d97706',
+                                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                                  display: 'inline-block',
+                                  whiteSpace: 'nowrap'
+                                }}>
+                                  {displayInterestedCourse}
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>—</span>
+                              )}
+                            </td>
+
+                            {/* 6. Lead Outcome */}
                             <td>
                               <span
                                 style={{
@@ -7876,172 +7920,25 @@ export default function App() {
                                   whiteSpace: 'nowrap'
                                 }}
                               >
-                                <span>{statusInfo.icon}</span>
-                                <span>{statusInfo.label}</span>
+                                <span>{outcomeIcon}</span>
+                                <span>{outcomeLabel}</span>
                               </span>
                             </td>
 
-                            {/* 5. AI Feedback & Signals */}
-                            <td>
-                              {(() => {
-                                const rf = call.rawFields || {};
-                                const isFlagYes = (v) => {
-                                  if (v === true) return true;
-                                  if (!v) return false;
-                                  const s = String(v).trim().toLowerCase();
-                                  return s === 'yes' || s === 'true' || s === '1' || s === 'required';
-                                };
-                                const signals = [];
-
-                                // Application Sent
-                                if (isFlagYes(rf.application_sent || rf['Application Sent']) || primaryStatus === CALL_OUTCOME_STATUS.APPLICATION_SENT || isApplicationSent(call)) {
-                                  signals.push({
-                                    id: 'app_sent',
-                                    icon: '📩',
-                                    label: 'App Sent',
-                                    bg: 'rgba(6, 182, 212, 0.15)',
-                                    color: '#06b6d4',
-                                    border: 'rgba(6, 182, 212, 0.35)'
-                                  });
-                                }
-
-                                // Counsellor Follow-up
-                                if (isFlagYes(rf.counsellor_follow_up || rf.counselor_follow_up || rf.counselor_followup || rf.transfer_to_counsellor) || isCounselorReq) {
-                                  signals.push({
-                                    id: 'counsellor',
-                                    icon: '☎️',
-                                    label: 'Counsellor Req',
-                                    bg: 'rgba(45, 212, 191, 0.15)',
-                                    color: '#2dd4bf',
-                                    border: 'rgba(45, 212, 191, 0.35)'
-                                  });
-                                }
-
-                                // Call Transferred Live
-                                if (isFlagYes(rf.call_transfered_status || rf.call_transferred_status || call.transferStatus)) {
-                                  signals.push({
-                                    id: 'transferred',
-                                    icon: '🔀',
-                                    label: 'Transferred',
-                                    bg: 'rgba(168, 85, 247, 0.15)',
-                                    color: '#c084fc',
-                                    border: 'rgba(168, 85, 247, 0.35)'
-                                  });
-                                }
-
-                                // Admission Timeline (Future vs Immediate)
-                                const timeline = String(rf.admission_timeline || rf.timeline || '').toLowerCase();
-                                if (timeline.includes('next') || timeline.includes('future') || timeline.includes('2027')) {
-                                  signals.push({
-                                    id: 'timeline_next',
-                                    icon: '⏳',
-                                    label: 'Next Year (2027)',
-                                    bg: 'rgba(245, 158, 11, 0.15)',
-                                    color: '#fbbf24',
-                                    border: 'rgba(245, 158, 11, 0.35)'
-                                  });
-                                } else if (timeline.includes('immediate') || timeline.includes('this') || timeline.includes('2026')) {
-                                  signals.push({
-                                    id: 'timeline_now',
-                                    icon: '🚀',
-                                    label: 'Immediate (2026)',
-                                    bg: 'rgba(16, 185, 129, 0.15)',
-                                    color: '#34d399',
-                                    border: 'rgba(16, 185, 129, 0.35)'
-                                  });
-                                }
-
-                                // Already Applied / Joined
-                                if (isFlagYes(rf.already_applied || rf['Already Applied']) && primaryStatus !== CALL_OUTCOME_STATUS.ALREADY_APPLIED) {
-                                  signals.push({
-                                    id: 'already_applied',
-                                    icon: '📝',
-                                    label: 'Already Applied',
-                                    bg: 'rgba(56, 189, 248, 0.15)',
-                                    color: '#38bdf8',
-                                    border: 'rgba(56, 189, 248, 0.35)'
-                                  });
-                                }
-                                if (isFlagYes(rf.already_joined || rf['Already Joined']) && primaryStatus !== CALL_OUTCOME_STATUS.ALREADY_JOINED) {
-                                  signals.push({
-                                    id: 'already_joined',
-                                    icon: '🎓',
-                                    label: 'Already Enrolled',
-                                    bg: 'rgba(168, 85, 247, 0.15)',
-                                    color: '#a855f7',
-                                    border: 'rgba(168, 85, 247, 0.35)'
-                                  });
-                                }
-
-                                // Entrance Exam (e.g. CAT, GATE, ICET)
-                                const exam = String(rf.entrance_exam || rf.entrance || rf.exam || '').trim();
-                                if (exam && exam !== '—' && exam !== 'NA' && exam.toLowerCase() !== 'none' && exam.toLowerCase() !== 'not provided') {
-                                  signals.push({
-                                    id: 'exam',
-                                    icon: '🎯',
-                                    label: exam.length > 14 ? exam.slice(0, 12) + '...' : exam,
-                                    bg: 'rgba(99, 102, 241, 0.15)',
-                                    color: '#818cf8',
-                                    border: 'rgba(99, 102, 241, 0.35)'
-                                  });
-                                }
-
-                                // Graduation Status
-                                const grad = String(rf.graduation_status || rf.graduation || '').trim();
-                                if (grad && grad !== '—' && grad !== 'NA' && grad.toLowerCase() !== 'not provided') {
-                                  const shortGrad = grad.toLowerCase().includes('final') ? 'Final Year' : (grad.toLowerCase().includes('completed') ? 'Grad Completed' : grad);
-                                  signals.push({
-                                    id: 'grad',
-                                    icon: '🎓',
-                                    label: shortGrad,
-                                    bg: 'rgba(148, 163, 184, 0.15)',
-                                    color: '#cbd5e1',
-                                    border: 'rgba(148, 163, 184, 0.3)'
-                                  });
-                                }
-
-                                if (signals.length === 0) {
-                                  if (primaryStatus === CALL_OUTCOME_STATUS.NOT_INTERESTED) {
-                                    return <span style={{ fontSize: '0.76rem', color: '#f87171', fontStyle: 'italic' }}>Declined admission</span>;
-                                  }
-                                  if (primaryStatus === CALL_OUTCOME_STATUS.CALLBACK) {
-                                    return <span style={{ fontSize: '0.76rem', color: '#fbbf24', fontStyle: 'italic' }}>Callback requested</span>;
-                                  }
-                                  if (primaryStatus === CALL_OUTCOME_STATUS.NOT_ANSWERED) {
-                                    return <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>Unanswered / Voicemail</span>;
-                                  }
-                                  return <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>—</span>;
-                                }
-
-                                return (
-                                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', maxWidth: '320px' }}>
-                                    {signals.map((sig) => (
-                                      <span
-                                        key={sig.id}
-                                        style={{
-                                          fontSize: '0.72rem',
-                                          fontWeight: '700',
-                                          padding: '0.2rem 0.5rem',
-                                          borderRadius: '4px',
-                                          backgroundColor: sig.bg,
-                                          color: sig.color,
-                                          border: `1px solid ${sig.border}`,
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: '0.25rem',
-                                          whiteSpace: 'nowrap'
-                                        }}
-                                      >
-                                        <span>{sig.icon}</span>
-                                        <span>{sig.label}</span>
-                                      </span>
-                                    ))}
-                                  </div>
-                                );
-                              })()}
+                            {/* 7. Reason */}
+                            <td style={{ maxWidth: '280px' }}>
+                              <span style={{
+                                fontSize: '0.8rem',
+                                color: displayReason === 'Not provided' ? 'var(--text-muted)' : (displayReason === '—' ? 'var(--text-muted)' : (primaryStatus === CALL_OUTCOME_STATUS.NOT_INTERESTED ? '#fca5a5' : 'var(--text-secondary)')),
+                                fontStyle: displayReason === 'Not provided' ? 'italic' : 'normal',
+                                lineHeight: '1.35',
+                                display: 'inline-block'
+                              }}>
+                                {displayReason}
+                              </span>
                             </td>
 
-                            {/* 6. Actions */}
+                            {/* 7. Actions */}
                             <td>
                               <button
                                 className={`btn-detail ${isHot ? 'hot' : statusInfo.class}`}
@@ -8213,12 +8110,12 @@ export default function App() {
       {selectedCall && (() => {
         // Fallback-friendly destructured fields for selectedCall supporting both snake_case (direct API) and camelCase (sheets cache)
         const id = selectedCall.id || 'N/A';
+        const rfModal = selectedCall.rawFields || {};
         const studentName = selectedCall.studentName || selectedCall.student_name || 'Student';
         const contactNumber = selectedCall.contactNumber || selectedCall.to_number || selectedCall.phone_number || '—';
         const email = selectedCall.email || '—';
-        const educationStatus = selectedCall.educationStatus || selectedCall.current_qualification || '—';
-        const leadStatus = selectedCall.leadStatus || selectedCall.lead_status || '—';
-        const interestLevel = selectedCall.interestLevel || selectedCall.interest_level || '—';
+        const callAnswered = selectedCall.callAnswered || selectedCall.call_answered || rfModal.call_answered || '—';
+        const leadStatus = selectedCall.leadStatus || selectedCall.lead_status || rfModal.lead_status || '—';
         const callOutcome = selectedCall.callOutcome || selectedCall.call_status || selectedCall.status || '—';
 
         // Date parsing safety
@@ -8227,35 +8124,38 @@ export default function App() {
           ? new Date(rawDate).toLocaleString()
           : rawDate;
 
-        const program = selectedCall.program || selectedCall.program_type || '—';
-        const course = selectedCall.course || selectedCall.preferred_course || '—';
-        const preferredState = selectedCall.preferredState || selectedCall.preferred_state || '—';
-        const preferredCity = selectedCall.preferredCity || selectedCall.preferred_city || '—';
-        const entranceExam = selectedCall.entranceExam || selectedCall.entrance_exam || '—';
+        const rawModalProg = String(selectedCall.program || selectedCall.program_type || rfModal.program_type || selectedCall.course || '').trim();
+        const program = isUgCourse(rawModalProg)
+          ? 'UG'
+          : (rawModalProg.toLowerCase().includes('pg') || rawModalProg.toLowerCase().includes('mba') || rawModalProg.toLowerCase().includes('m.tech') || rawModalProg.toLowerCase().includes('mtech') || rawModalProg.toLowerCase().includes('mca') || rawModalProg.toLowerCase().includes('master'))
+            ? 'PG'
+            : 'General';
+        const interestedCourse = selectedCall.interestedCourse || selectedCall.interested_course || rfModal['Interested Course'] || rfModal.interested_course || selectedCall.course || '—';
+        const entranceExam = selectedCall.entranceExam || selectedCall.entrance_exam || rfModal.entrance_exam || '—';
+        const rawModalReason = String(selectedCall.reason || rfModal.Reason || rfModal.reason || '').trim();
 
-        const counselorRequired = selectedCall.counselorRequired || selectedCall.counselor_required || '—';
-        const callbackRequired = selectedCall.callbackRequired || selectedCall.callback_required || '—';
-        const universitiesDiscussed = selectedCall.universitiesDiscussed || selectedCall.universities_discussed || '—';
-        const questionsAsked = selectedCall.questionsAsked || selectedCall.questions_asked || '—';
-        const summary = selectedCall.summary || 'No conversation transcript/summary recorded.';
-        const notes = selectedCall.notes || selectedCall.additional_notes || '—';
+        const callbackRequired = selectedCall.callbackRequired || selectedCall.callback_required || rfModal.Callback || rfModal.callback || 'No';
+        const summary = (rfModal.summary && rfModal.summary !== '—' && rfModal.summary !== 'Not provided')
+          ? rfModal.summary
+          : (selectedCall.summary && selectedCall.summary !== '—' && selectedCall.summary !== 'Not provided'
+            ? selectedCall.summary
+            : (selectedCall.callSummary && selectedCall.callSummary !== '—' ? selectedCall.callSummary : 'No conversation summary recorded.'));
 
         // Extra vital fields with fallback checks
-        // Prefer the absolute internal_recording_url; Omni also returns a relative
-        // /api/v1/recording/... path which needs the dashboard host prefix to play.
-        let recordingUrl = selectedCall.internal_recording_url || selectedCall.recordingUrl || selectedCall.recording_url || (selectedCall.rawFields && selectedCall.rawFields.recording_url) || '';
+        let recordingUrl = selectedCall.internal_recording_url || selectedCall.recordingUrl || selectedCall.recording_url || rfModal.recording_url || '';
         if (recordingUrl && String(recordingUrl).startsWith('/api/')) {
           recordingUrl = `https://omnidim.io${recordingUrl}`;
         }
-        const transferStatus = selectedCall.transferStatus || selectedCall.call_transfered_status || (selectedCall.rawFields && selectedCall.rawFields.call_transfered_status) || '—';
-        const preferredUniversity = selectedCall.preferredUniversity || selectedCall.preferred_university || (selectedCall.rawFields && selectedCall.rawFields.preferred_university) || '—';
-        const sentiment = selectedCall.sentiment || (selectedCall.rawFields && selectedCall.rawFields.sentiment) || '—';
-        const botName = selectedCall.botName || selectedCall.bot_name || (selectedCall.rawFields && selectedCall.rawFields.bot_name) || '—';
-        const callDuration = selectedCall.callDuration || selectedCall.duration || selectedCall.call_duration_in_seconds || (selectedCall.rawFields && selectedCall.rawFields.call_duration_in_seconds) || '—';
+        const sentiment = selectedCall.sentiment || rfModal.sentiment || '—';
+        const callDuration = selectedCall.callDuration || selectedCall.duration || selectedCall.call_duration_in_seconds || rfModal.call_duration_in_seconds || '—';
 
         const isHot = String(leadStatus).toUpperCase().includes('HOT');
         const primaryStatus = getPrimaryCallStatus(selectedCall);
         const modalStatusInfo = getStatusDisplay(primaryStatus);
+        const hasRealModalReason = Boolean(rawModalReason && rawModalReason !== '—' && rawModalReason.toLowerCase() !== 'not provided' && rawModalReason.toLowerCase() !== 'na');
+        const modalReason = primaryStatus === CALL_OUTCOME_STATUS.INTERESTED
+          ? (hasRealModalReason ? rawModalReason : '—')
+          : (hasRealModalReason ? rawModalReason : 'Not provided');
 
         return (
           <div className="modal-overlay" onClick={() => setSelectedCall(null)}>
@@ -8295,8 +8195,8 @@ export default function App() {
                           <span style={{ fontWeight: '600' }}>{email}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Education Status:</span>
-                          <span style={{ fontWeight: '600' }}>{educationStatus}</span>
+                          <span style={{ color: 'var(--text-muted)' }}>Call Answered:</span>
+                          <span style={{ fontWeight: '600' }}>{callAnswered}</span>
                         </div>
                       </div>
                     </div>
@@ -8331,10 +8231,6 @@ export default function App() {
                           }}>{leadStatus}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Interest Level:</span>
-                          <span style={{ fontWeight: '600' }}>{interestLevel}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
                           <span style={{ color: 'var(--text-muted)' }}>Call Outcome:</span>
                           <span style={{ fontWeight: '600' }}>{callOutcome}</span>
                         </div>
@@ -8363,39 +8259,35 @@ export default function App() {
                       <h3 style={{ fontSize: '0.92rem', fontWeight: '700', marginBottom: '0.85rem', color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>🎓 Academic Preference</h3>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Program Level:</span>
+                          <span style={{ color: 'var(--text-muted)' }}>Program:</span>
                           <span style={{ fontWeight: '600' }}>{program}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Preferred Course:</span>
-                          <span style={{ fontWeight: '600' }}>{course}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Preferred University:</span>
-                          <span style={{ fontWeight: '600', maxWidth: '200px', textAlign: 'right', wordBreak: 'break-word' }}>{preferredUniversity}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Target State/City:</span>
-                          <span style={{ fontWeight: '600' }}>{preferredState || preferredCity ? `${preferredState} / ${preferredCity}` : '—'}</span>
+                          <span style={{ color: 'var(--text-muted)' }}>Interested Course:</span>
+                          <span style={{ fontWeight: '600' }}>{interestedCourse}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
                           <span style={{ color: 'var(--text-muted)' }}>Entrance Exam:</span>
                           <span style={{ fontWeight: '600' }}>{entranceExam}</span>
                         </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', gap: '0.75rem' }}>
+                          <span style={{ color: 'var(--text-muted)' }}>Reason:</span>
+                          <span style={{
+                            fontWeight: modalReason === 'Not provided' ? '500' : '600',
+                            fontStyle: modalReason === 'Not provided' ? 'italic' : 'normal',
+                            maxWidth: '220px',
+                            textAlign: 'right',
+                            wordBreak: 'break-word',
+                            color: modalReason === 'Not provided' || modalReason === '—' ? 'var(--text-muted)' : (primaryStatus === CALL_OUTCOME_STATUS.NOT_INTERESTED ? '#fca5a5' : 'var(--text-primary)')
+                          }}>{modalReason}</span>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Follow-up Requirements Card */}
+                    {/* Callback & Call Intelligence Card */}
                     <div className="card" style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border)' }}>
-                      <h3 style={{ fontSize: '0.92rem', fontWeight: '700', marginBottom: '0.85rem', color: '#ec4899', textTransform: 'uppercase', letterSpacing: '0.5px' }}>☎ Counselor Follow-up</h3>
+                      <h3 style={{ fontSize: '0.92rem', fontWeight: '700', marginBottom: '0.85rem', color: '#ec4899', textTransform: 'uppercase', letterSpacing: '0.5px' }}>☎ Callback & Signals</h3>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Counselor Follow-up:</span>
-                          <span style={{
-                            fontWeight: '700',
-                            color: isCounselorFollowupRequired(selectedCall) ? '#2dd4bf' : 'var(--text-primary)'
-                          }}>{isCounselorFollowupRequired(selectedCall) ? 'Required (Yes)' : 'No'}</span>
-                        </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
                           <span style={{ color: 'var(--text-muted)' }}>Callback Required:</span>
                           <span style={{
@@ -8410,12 +8302,8 @@ export default function App() {
                           </div>
                         )}
                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Universities Discussed:</span>
-                          <span style={{ fontWeight: '600', maxWidth: '200px', textAlign: 'right', wordBreak: 'break-word' }}>{universitiesDiscussed}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>Questions Asked:</span>
-                          <span style={{ fontWeight: '600', maxWidth: '200px', textAlign: 'right', wordBreak: 'break-word' }}>{questionsAsked}</span>
+                          <span style={{ color: 'var(--text-muted)' }}>AI Call Sentiment:</span>
+                          <span style={{ fontWeight: '600', color: String(sentiment).toLowerCase().includes('positive') ? '#22c55e' : String(sentiment).toLowerCase().includes('negative') ? '#ef4444' : 'var(--text-primary)' }}>{sentiment}</span>
                         </div>
                       </div>
                     </div>
@@ -8439,8 +8327,8 @@ export default function App() {
                           </div>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.82rem' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span style={{ color: 'var(--text-muted)' }}>Call Transferred to Counselor:</span>
-                              <span style={{ fontWeight: '600', color: String(transferStatus).toLowerCase().includes('yes') ? '#22c55e' : 'var(--text-primary)' }}>{transferStatus}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>Call Answered:</span>
+                              <span style={{ fontWeight: '600' }}>{callAnswered}</span>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                               <span style={{ color: 'var(--text-muted)' }}>AI Call Sentiment:</span>
@@ -8480,14 +8368,6 @@ export default function App() {
                     </div>
                   )}
                   </div>
-                </div>
-
-                {/* Counselor Follow-up Notes */}
-                <div className="card" style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border)', marginTop: '1.5rem' }}>
-                  <h3 style={{ fontSize: '0.92rem', fontWeight: '700', marginBottom: '0.75rem', color: '#10b981', textTransform: 'uppercase', letterSpacing: '0.5px' }}>📌 Counselor Follow-up Notes</h3>
-                  <p style={{ fontSize: '0.88rem', lineHeight: '1.45', color: 'var(--text-secondary)', background: 'rgba(0,0,0,0.2)', padding: '0.85rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.03)', whiteSpace: 'pre-wrap' }}>
-                    {notes}
-                  </p>
                 </div>
 
                 {/* Dynamic Extra Columns Panel */}
@@ -8802,8 +8682,34 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Action: Add to Staging (Keep Open) & Proceed */}
+                    {/* Action: Date Range for Download, Add to Staging & Proceed */}
                     <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.25rem 0.5rem' }} title="Optional date range for campaign download">
+                        <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b' }}>From</span>
+                        <input
+                          type="date"
+                          value={campaignDownloadStartDate}
+                          onChange={(e) => setCampaignDownloadStartDate(e.target.value)}
+                          style={{ border: 'none', fontSize: '0.76rem', color: '#0f172a', outline: 'none', backgroundColor: 'transparent' }}
+                        />
+                        <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b' }}>To</span>
+                        <input
+                          type="date"
+                          value={campaignDownloadEndDate}
+                          onChange={(e) => setCampaignDownloadEndDate(e.target.value)}
+                          style={{ border: 'none', fontSize: '0.76rem', color: '#0f172a', outline: 'none', backgroundColor: 'transparent' }}
+                        />
+                        {(campaignDownloadStartDate || campaignDownloadEndDate) && (
+                          <button
+                            type="button"
+                            onClick={() => { setCampaignDownloadStartDate(''); setCampaignDownloadEndDate(''); }}
+                            style={{ border: 'none', background: 'none', color: '#ef4444', fontWeight: '700', cursor: 'pointer', fontSize: '0.78rem', padding: '0 0.2rem' }}
+                            title="Clear date range"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
                         style={{

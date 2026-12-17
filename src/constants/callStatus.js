@@ -89,9 +89,9 @@ export const STATUS_DISPLAY_CONFIG = Object.freeze({
   [CALL_OUTCOME_STATUS.NOT_ANSWERED]: {
     key: CALL_OUTCOME_STATUS.NOT_ANSWERED,
     label: 'Calls Not Answered',
-    color: '#fb7185',
-    bg: 'rgba(244, 63, 94, 0.15)',
-    border: '#e11d48',
+    color: '#64748b',
+    bg: 'rgba(100, 116, 139, 0.15)',
+    border: '#475569',
     icon: '❌',
     class: 'failed',
     description: 'Call was missed, unreachable, busy, canceled, or timed out.'
@@ -159,6 +159,22 @@ const EXPLICIT_INTEREST_KEYWORDS = [
 /**
  * Resolves the single, primary, mutually exclusive final outcome status for any call record.
  */
+export function isCallUnansweredValue(val) {
+  const s = String(val || '').trim().toLowerCase();
+  return (
+    s === 'no' ||
+    s === 'false' ||
+    s === 'voicemail' ||
+    s === 'ivr' ||
+    s === 'unanswered' ||
+    s === 'not answered' ||
+    s === 'no answer' ||
+    s === 'busy' ||
+    s === 'missed' ||
+    s === 'failed'
+  );
+}
+
 export function resolveCallFinalStatus(item) {
   if (!item) return CALL_OUTCOME_STATUS.NOT_ANSWERED;
 
@@ -221,7 +237,7 @@ export function resolveCallFinalStatus(item) {
   const lowerOutcome = outcome.toLowerCase();
   const lowerCallStatus = String(item.call_status || item.status || '').toLowerCase().trim();
   if (
-    callAnswered === 'no' || callAnswered === 'false' ||
+    isCallUnansweredValue(callAnswered) ||
     leadStatus.includes('NOT ANSWERED') || leadStatus.includes('NO ANSWER') || leadStatus.includes('UNANSWERED') ||
     UNANSWERED_STATUSES.has(lowerCallStatus) ||
     UNANSWERED_STATUSES.has(lowerOutcome) ||
@@ -240,9 +256,9 @@ export function resolveCallFinalStatus(item) {
   if (isFlagYes(rf.already_joined || rf['already joined'] || item.already_joined)) return CALL_OUTCOME_STATUS.ALREADY_JOINED;
   if (isFlagYes(rf.already_applied || rf['already applied'] || item.already_applied)) return CALL_OUTCOME_STATUS.ALREADY_APPLIED;
   if (isFlagYes(rf.application_sent || rf['application sent'] || item.application_sent)) return CALL_OUTCOME_STATUS.APPLICATION_SENT;
-  if (isFlagYes(rf.callback || item.callback)) return CALL_OUTCOME_STATUS.CALLBACK;
   if (isFlagYes(rf.not_interested || rf['not interested'] || item.not_interested)) return CALL_OUTCOME_STATUS.NOT_INTERESTED;
-  if (isFlagYes(rf.student_interest || rf['student interest'] || rf.interested || item.student_interest || item.interested)) return CALL_OUTCOME_STATUS.INTERESTED;
+  if (isFlagYes(rf.student_interest || rf['student interest'] || rf.interested || rf.Interested || item.student_interest || item.interested || item.Interested) || leadStatus === 'INTERESTED') return CALL_OUTCOME_STATUS.INTERESTED;
+  if (isFlagYes(rf.callback || rf.Callback || item.callback || item.Callback)) return CALL_OUTCOME_STATUS.CALLBACK;
   if (leadStatus.includes('COUNSELLOR') || leadStatus.includes('COUNSELOR') || isFlagYes(rf.counsellor_follow_up || rf.counselor_follow_up || rf.transfer_to_counsellor || item.counsellor_follow_up || item.transfer_to_counsellor)) return CALL_OUTCOME_STATUS.INTERESTED;
 
 

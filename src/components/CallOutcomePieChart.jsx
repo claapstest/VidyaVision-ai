@@ -9,10 +9,9 @@ export default function CallOutcomePieChart({
 }) {
   const [hoveredStatus, setHoveredStatus] = useState(null);
 
-  // The 8 final outcome statuses in order
+  // The 7 active final outcome statuses in order
   const outcomeOrder = [
     CALL_OUTCOME_STATUS.INTERESTED,
-    CALL_OUTCOME_STATUS.APPLICATION_SENT,
     CALL_OUTCOME_STATUS.CALLBACK,
     CALL_OUTCOME_STATUS.ALREADY_APPLIED,
     CALL_OUTCOME_STATUS.ALREADY_JOINED,

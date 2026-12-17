@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const spreadsheetId = process.env.GOOGLE_SPREADSHEET_ID;
-const sheetName = process.env.GOOGLE_SHEET_NAME || 'Sheet1';
+const sheetName = process.env.GOOGLE_SHEET_NAME || 'Sheet2';
 
 async function fetchPublicGoogleSheet(spreadsheetId) {
   const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?${sheetName ? 'sheet=' + encodeURIComponent(sheetName) + '&' : ''}tqx=out:json`;

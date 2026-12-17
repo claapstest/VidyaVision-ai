@@ -644,7 +644,7 @@ function getApiKey() {
 
 function getAgentId() {
   const id = Number(process.env.AGENT_ID);
-  return !isNaN(id) && id > 0 ? id : null;
+  return !isNaN(id) && id > 0 ? id : 295245;
 }
 
 function getUgAgentId() {
@@ -666,6 +666,33 @@ function isUgCourse(courseName) {
   if (c.includes('b.arch') || c.includes('b.des') || c.includes('bdes') || c.includes('undergraduate') || c.includes('ug') || c.includes('12th') || c.includes('inter')) return true;
   if (c.startsWith('b.') || c.startsWith('b ') || c.startsWith('bachelor')) return true;
   return false;
+}
+
+function resolveProgramType(courseName) {
+  if (!courseName) return 'General';
+  const c = String(courseName).toLowerCase().trim();
+  if (!c || c === 'general' || c.startsWith('general')) return 'General';
+  if (isUgCourse(c)) return 'UG';
+  if (c.includes('mba') || c.includes('m.tech') || c.includes('mtech') || c.includes('mca') || c.includes('m.sc') || c.includes('m.com') || c.includes('pg') || c.includes('master')) {
+    return 'PG';
+  }
+  return 'General';
+}
+
+function isCallUnansweredValue(val) {
+  const s = String(val || '').trim().toLowerCase();
+  return (
+    s === 'no' ||
+    s === 'false' ||
+    s === 'voicemail' ||
+    s === 'ivr' ||
+    s === 'unanswered' ||
+    s === 'not answered' ||
+    s === 'no answer' ||
+    s === 'busy' ||
+    s === 'missed' ||
+    s === 'failed'
+  );
 }
 
 function resolveAgentIdForCourse(courseName, fallbackAgentId) {
@@ -998,11 +1025,10 @@ function enrichCampaignContact(c, omniCalls, sheetsCalls) {
     summary: summary || c.summary || '—',
     callTranscript: transcript || c.callTranscript || '—',
     call_conversation: transcript || c.call_conversation || '',
-    graduationStatus: match.graduation_status || rf.graduation_status || ev.graduation_status || match.educationStatus || c.graduationStatus || '—',
-    admissionTimeline: match.admission_timeline || rf.admission_timeline || ev.admission_timeline || match.timeline || c.admissionTimeline || '—',
     entranceExam: match.entrance_exam || rf.entrance_exam || ev.entrance_exam || match.entranceExam || c.entranceExam || '—',
-    counselorRequired: (rf.counsellor_follow_up === 'Yes' || ev.counsellor_follow_up === 'Yes' || match.counselorRequired === 'Yes') ? 'Yes' : (c.counselorRequired || 'No'),
-    transferStatus: (rf.call_transfered_status === 'Yes' || ev.call_transfered_status === 'Yes' || match.transferStatus === 'Yes') ? 'Yes' : (c.transferStatus || 'No')
+    interestedCourse: match.interested_course || rf['Interested Course'] || rf.interested_course || ev['Interested Course'] || ev.interested_course || c.interestedCourse || '—',
+    reason: match.reason || rf.Reason || rf.reason || ev.Reason || ev.reason || c.reason || '—',
+    callAnswered: match.call_answered || rf.call_answered || ev.call_answered || c.callAnswered || '—'
   };
 }
 
@@ -1186,8 +1212,24 @@ function rememberCallTargetsBulk(entries) {
   fs.writeFile(CALL_TARGETS_FILE, JSON.stringify(CALL_TARGETS, null, 2), 'utf8').catch(() => { });
 }
 
-function getCallTarget(cleanPhone) {
-  return (cleanPhone && CALL_TARGETS[cleanPhone]) || null;
+function rememberCallTargetByIds(callId, requestId, info) {
+  const now = new Date().toISOString();
+  const cId = callId ? String(callId).trim() : '';
+  const rId = requestId ? String(requestId).trim() : '';
+  if (cId) CALL_TARGETS[`id:${cId}`] = { ...info, updatedAt: now };
+  if (rId) CALL_TARGETS[`req:${rId}`] = { ...info, updatedAt: now };
+  if (cId || rId) {
+    fs.writeFile(CALL_TARGETS_FILE, JSON.stringify(CALL_TARGETS, null, 2), 'utf8').catch(() => { });
+  }
+}
+
+function getCallTarget(cleanPhone, callId, requestId) {
+  const cId = callId ? String(callId).trim() : '';
+  const rId = requestId ? String(requestId).trim() : '';
+  if (cId && CALL_TARGETS[`id:${cId}`]) return { ...CALL_TARGETS[`id:${cId}`], _isPhoneFallback: false };
+  if (rId && CALL_TARGETS[`req:${rId}`]) return { ...CALL_TARGETS[`req:${rId}`], _isPhoneFallback: false };
+  if (cleanPhone && CALL_TARGETS[cleanPhone]) return { ...CALL_TARGETS[cleanPhone], _isPhoneFallback: true };
+  return null;
 }
 
 async function loadInterests() {
@@ -1536,7 +1578,7 @@ async function getGoogleSheetsClient() {
 }
 
 async function fetchPublicGoogleSheet(spreadsheetId) {
-  const sheetName = process.env.GOOGLE_SHEET_NAME || '';
+  const sheetName = process.env.GOOGLE_SHEET_NAME || 'Sheet2';
   const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?${sheetName ? 'sheet=' + encodeURIComponent(sheetName) + '&' : ''}tqx=out:json`;
   const response = await fetch(url);
   if (!response.ok) {
@@ -1571,10 +1613,14 @@ async function fetchSheetRawData() {
     const client = await getGoogleSheetsClient();
     if (client) {
       const spreadsheetInfo = await client.spreadsheets.get({ spreadsheetId });
-      const firstSheetName = spreadsheetInfo.data.sheets[0].properties.title || 'Sheet1';
+      const targetSheetName =
+        process.env.GOOGLE_SHEET_NAME ||
+        (spreadsheetInfo.data.sheets[1] && spreadsheetInfo.data.sheets[1].properties.title) ||
+        (spreadsheetInfo.data.sheets[0] && spreadsheetInfo.data.sheets[0].properties.title) ||
+        'Sheet2';
       const res = await client.spreadsheets.values.get({
         spreadsheetId,
-        range: `${firstSheetName}!A:ZZ`,
+        range: `${targetSheetName}!A:ZZ`,
       });
       return res.data.values || [];
     }
@@ -1637,7 +1683,7 @@ function resolveFinalCallStatus(item) {
   const callAnswered = String(item.call_answered || ev.call_answered || item.rawFields?.call_answered || '').toLowerCase().trim();
 
   if (
-    callAnswered === 'no' || callAnswered === 'false' ||
+    isCallUnansweredValue(callAnswered) ||
     leadStatus.includes('NOT ANSWERED') || leadStatus.includes('NO ANSWER') || leadStatus.includes('UNANSWERED') ||
     unansweredSet.has(lowerCallStatus) || unansweredSet.has(lowerOutcome) ||
     outcome.includes('NO ANSWER') || outcome.includes('NO-ANSWER') || outcome.includes('MISSED') ||
@@ -1654,16 +1700,16 @@ function resolveFinalCallStatus(item) {
   if (isFlagYes(ev.already_joined || item.already_joined)) return CALL_OUTCOME_STATUS.ALREADY_JOINED;
   if (isFlagYes(ev.already_applied || item.already_applied)) return CALL_OUTCOME_STATUS.ALREADY_APPLIED;
   if (isFlagYes(ev.application_sent || item.application_sent)) return CALL_OUTCOME_STATUS.APPLICATION_SENT;
-  if (isFlagYes(ev.callback || item.callback)) return CALL_OUTCOME_STATUS.CALLBACK;
   if (isFlagYes(ev.not_interested || item.not_interested)) return CALL_OUTCOME_STATUS.NOT_INTERESTED;
   if (
-    isFlagYes(ev.student_interest || ev.interested || item.student_interest || item.interested) ||
+    isFlagYes(ev.student_interest || ev.interested || ev.Interested || item.student_interest || item.interested || item.Interested) ||
     leadStatus === 'INTERESTED' || leadStatus === 'HOT LEAD' || leadStatus === 'QUALIFIED' ||
     leadStatus.includes('COUNSELLOR') || leadStatus.includes('COUNSELOR') ||
     isFlagYes(ev.counsellor_follow_up || ev.counselor_follow_up || ev.transfer_to_counsellor || item.counsellor_follow_up || item.transfer_to_counsellor || ev.call_transfered_status)
   ) {
     return CALL_OUTCOME_STATUS.INTERESTED;
   }
+  if (isFlagYes(ev.callback || ev.Callback || item.callback || item.Callback)) return CALL_OUTCOME_STATUS.CALLBACK;
 
   // 2. Wrong Number / Invalid
   const wrongNumberKeywords = ['wrong number', 'wrong person', 'invalid number', 'not the right person', 'wrong contact', 'not my number', 'mistaken number', 'incorrect number', 'does not belong', 'fake number', 'out of service'];
@@ -1769,8 +1815,10 @@ function normalizeRow(row, headers) {
   const studentName = findValue(['student name', 'fullname', 'name']) || 'Student';
   const contactNumber = findValue(['to number', 'contact number', 'phone number', 'mobile', 'phone', 'number', 'recipient']) || '—';
   const email = findValue(['email address', 'email', 'mail']) || '—';
-  const program = findValue(['program type', 'program', 'degree']) || '—';
-  const course = findValue(['preferred course', 'course', 'specialization', 'branch', 'program interest', 'program_interest', 'program']) || '—';
+  const program = findValue(['program type', 'program_type', 'program', 'degree']) || '—';
+  const interestedCourse = findValue(['interested course', 'interested_course', 'preferred course', 'course', 'specialization', 'branch', 'program interest', 'program_interest', 'program']) || '—';
+  const course = interestedCourse;
+  const reason = findValue(['reason', 'other plans', 'not interested reason']) || '—';
   const preferredState = findValue(['preferred state', 'state']) || '—';
   const preferredCity = findValue(['preferred city', 'city']) || '—';
   const leadStatus = findValue(['lead status', 'status', 'qualification']) || '—';
@@ -1833,13 +1881,13 @@ function normalizeRow(row, headers) {
       flagYes(['already joined', 'already_joined']) ? CALL_OUTCOME_STATUS.ALREADY_JOINED :
         flagYes(['already applied', 'already_applied']) ? CALL_OUTCOME_STATUS.ALREADY_APPLIED :
           flagYes(['application sent', 'application_sent']) ? CALL_OUTCOME_STATUS.APPLICATION_SENT :
-            flagYes(['callback']) ? CALL_OUTCOME_STATUS.CALLBACK :
-              flagYes(['not interested', 'not_interested']) ? CALL_OUTCOME_STATUS.NOT_INTERESTED :
-                (flagYes(['interested', 'student interest', 'student_interest', 'student interested']) ||
-                 cleanLeadStatus === 'INTERESTED' ||
-                 cleanLeadStatus.includes('COUNSELLOR') ||
-                 cleanLeadStatus.includes('COUNSELOR') ||
-                 flagYes(['transfer to counsellor', 'transfer_to_counsellor', 'counsellor follow-up', 'counsellor_follow_up', 'call transfered status', 'call_transfered_status'])) ? CALL_OUTCOME_STATUS.INTERESTED : '';
+            flagYes(['not interested', 'not_interested']) ? CALL_OUTCOME_STATUS.NOT_INTERESTED :
+              (flagYes(['interested', 'student interest', 'student_interest', 'student interested']) ||
+               cleanLeadStatus === 'INTERESTED' ||
+               cleanLeadStatus.includes('COUNSELLOR') ||
+               cleanLeadStatus.includes('COUNSELOR') ||
+               flagYes(['transfer to counsellor', 'transfer_to_counsellor', 'counsellor follow-up', 'counsellor_follow_up', 'call transfered status', 'call_transfered_status'])) ? CALL_OUTCOME_STATUS.INTERESTED :
+                flagYes(['callback']) ? CALL_OUTCOME_STATUS.CALLBACK : '';
   if (flagStatus) {
     final_status = flagStatus;
     effectiveLeadStatus = flagStatus;
@@ -1853,8 +1901,9 @@ function normalizeRow(row, headers) {
     effectiveLeadStatus = manual.interestStatus;
   }
 
-  // Campaign target memory: exact college this number was called with
-  const target = getCallTarget(cleanPhone);
+  // Campaign target memory: exact college this call was dispatched with
+  const requestIdVal = findValue(['call request id', 'call_request_id', 'request_id', 'requestId']);
+  const target = getCallTarget(cleanPhone, id, requestIdVal);
   let effectivePreferredUniversity = preferredUniversity;
   let effectiveDiscussed = universitiesDiscussed;
   if (target && target.collegeName && (!preferredUniversity || preferredUniversity === '—')) {
@@ -1899,6 +1948,9 @@ function normalizeRow(row, headers) {
     email: effectiveEmail,
     program: effectiveProgram,
     course: course || effectiveProgram,
+    interestedCourse: interestedCourse !== '—' ? interestedCourse : (course || effectiveProgram),
+    reason,
+    callAnswered: callAnsweredVal || '—',
     preferredState: effectiveState,
     preferredCity: effectiveDistrict,
     extraFields: target?.extraFields || {},
@@ -1932,39 +1984,48 @@ async function loadCache() {
   try {
     const res = await query('SELECT * FROM call_records ORDER BY created_at DESC');
     if (res && res.rowCount > 0) {
-      return res.rows.map(r => ({
-        id: r.id,
-        contactNumber: r.contact_number,
-        cleanPhone: r.clean_phone,
-        studentName: r.student_name,
-        callDate: r.call_date,
-        callDuration: r.call_duration,
-        durationSeconds: r.duration_seconds,
-        callStatus: r.call_status,
-        leadStatus: r.lead_status,
-        studentInterest: r.student_interest,
-        sentiment: r.sentiment,
-        counselorFollowup: r.counselor_followup,
-        counselorRequired: r.counselor_followup,
-        callTransferred: r.call_transferred,
-        transferStatus: r.call_transferred,
-        admissionTimeline: r.admission_timeline,
-        entranceExam: r.entrance_exam,
-        graduationStatus: r.graduation_status,
-        preferredCity: r.preferred_city,
-        preferredState: r.preferred_state,
-        preferredUniversity: r.preferred_university,
-        universitiesDiscussed: r.preferred_university,
-        targetCourse: r.target_course,
-        course: r.target_course,
-        recordingUrl: r.recording_url,
-        summary: r.summary,
-        transcript: r.transcript,
-        call_conversation: r.transcript,
-        rawFields: parseJsonField(r.raw_fields, {}),
-        extractedVariables: parseJsonField(r.extracted_variables, {}),
-        source: r.source
-      }));
+      return res.rows.map(r => {
+        const rawFields = parseJsonField(r.raw_fields, {});
+        const extractedVariables = parseJsonField(r.extracted_variables, {});
+        return {
+          id: r.id,
+          contactNumber: r.contact_number,
+          cleanPhone: r.clean_phone,
+          studentName: r.student_name,
+          callDate: r.call_date,
+          callDuration: r.call_duration,
+          durationSeconds: r.duration_seconds,
+          callStatus: r.call_status,
+          leadStatus: r.lead_status,
+          studentInterest: r.student_interest,
+          sentiment: r.sentiment,
+          counselorFollowup: r.counselor_followup,
+          counselorRequired: r.counselor_followup,
+          callTransferred: r.call_transferred,
+          transferStatus: r.call_transferred,
+          admissionTimeline: r.admission_timeline,
+          entranceExam: r.entrance_exam,
+          graduationStatus: r.graduation_status,
+          preferredCity: r.preferred_city,
+          preferredState: r.preferred_state,
+          preferredUniversity: r.preferred_university,
+          universitiesDiscussed: r.preferred_university,
+          targetCourse: r.target_course,
+          course: r.target_course,
+          program: r.program_type || rawFields.program_type || extractedVariables.program_type || r.target_course,
+          program_type: r.program_type || rawFields.program_type || extractedVariables.program_type || '',
+          interestedCourse: r.interested_course || rawFields['Interested Course'] || rawFields.interested_course || extractedVariables['Interested Course'] || extractedVariables.interested_course || r.target_course,
+          reason: r.reason || rawFields.Reason || rawFields.reason || extractedVariables.Reason || extractedVariables.reason || '—',
+          callAnswered: r.call_answered || rawFields.call_answered || extractedVariables.call_answered || '—',
+          recordingUrl: r.recording_url,
+          summary: r.summary,
+          transcript: r.transcript,
+          call_conversation: r.transcript,
+          rawFields,
+          extractedVariables,
+          source: r.source
+        };
+      });
     }
   } catch (err) {
     console.warn('[DB] SQL Server loadCache fallback to file (legacy migration only):', err.message);
@@ -2005,7 +2066,8 @@ async function saveCache(data) {
           $11 AS counselor_followup, $12 AS call_transferred, $13 AS admission_timeline, $14 AS entrance_exam,
           $15 AS graduation_status, $16 AS preferred_city, $17 AS preferred_state, $18 AS preferred_university,
           $19 AS target_course, $20 AS recording_url, $21 AS summary, $22 AS transcript,
-          $23 AS raw_fields, $24 AS extracted_variables, $25 AS source) AS source
+          $23 AS raw_fields, $24 AS extracted_variables, $25 AS source,
+          $26 AS program_type, $27 AS interested_course, $28 AS reason, $29 AS call_answered) AS source
         ON target.clean_phone = source.clean_phone AND target.call_date = source.call_date
         WHEN MATCHED THEN UPDATE SET
           student_name = COALESCE(NULLIF(source.student_name, 'Student'), target.student_name),
@@ -2014,6 +2076,10 @@ async function saveCache(data) {
           call_status = COALESCE(NULLIF(source.call_status, ''), target.call_status),
           call_duration = COALESCE(NULLIF(source.call_duration, N'—'), target.call_duration),
           counselor_followup = source.counselor_followup,
+          program_type = COALESCE(NULLIF(source.program_type, ''), target.program_type),
+          interested_course = COALESCE(NULLIF(source.interested_course, N'—'), target.interested_course),
+          reason = COALESCE(NULLIF(source.reason, N'—'), target.reason),
+          call_answered = COALESCE(NULLIF(source.call_answered, N'—'), target.call_answered),
           summary = COALESCE(NULLIF(source.summary, ''), target.summary),
           transcript = COALESCE(NULLIF(source.transcript, ''), target.transcript),
           recording_url = COALESCE(NULLIF(source.recording_url, ''), target.recording_url),
@@ -2024,12 +2090,14 @@ async function saveCache(data) {
           call_status, lead_status, student_interest, sentiment, counselor_followup,
           call_transferred, admission_timeline, entrance_exam, graduation_status,
           preferred_city, preferred_state, preferred_university, target_course,
+          program_type, interested_course, reason, call_answered,
           recording_url, summary, transcript, raw_fields, extracted_variables, source, updated_at
         ) VALUES (source.id, source.contact_number, source.clean_phone, source.student_name, source.call_date,
           source.call_duration, source.call_status, source.lead_status, source.student_interest, source.sentiment,
           source.counselor_followup, source.call_transferred, source.admission_timeline, source.entrance_exam,
           source.graduation_status, source.preferred_city, source.preferred_state, source.preferred_university,
-          source.target_course, source.recording_url, source.summary, source.transcript,
+          source.target_course, source.program_type, source.interested_course, source.reason, source.call_answered,
+          source.recording_url, source.summary, source.transcript,
           source.raw_fields, source.extracted_variables, source.source, SYSDATETIMEOFFSET());
       `, [
         recId,
@@ -2056,7 +2124,11 @@ async function saveCache(data) {
         r.transcript || r.call_conversation || '',
         r.rawFields || {},
         r.extractedVariables || {},
-        r.source || 'google_sheets'
+        r.source || 'google_sheets',
+        r.program || r.program_type || '',
+        r.interestedCourse || r.interested_course || '',
+        r.reason || '—',
+        r.callAnswered || r.call_answered || '—'
       ]);
     }
   } catch (err) {
@@ -2418,9 +2490,10 @@ function enrichCallWithInterest(callRecord) {
   const applyTargetMemory = (out, manualEntry) => {
     // Campaign target memory: exact college + staged name this number was
     // called with (survives restarts; transcript-detected college still wins).
-    const target = getCallTarget(cleanPhone);
+    const reqId = callRecord.call_request_id || callRecord.request_id || callRecord.requestId || callEv.call_request_id || '';
+    const target = getCallTarget(cleanPhone, callId, reqId);
     if (!target) return out;
-    const targetNewer = manualEntry?.updatedAt && target.updatedAt
+    const targetNewer = !target._isPhoneFallback && manualEntry?.updatedAt && target.updatedAt
       && new Date(target.updatedAt).getTime() > new Date(manualEntry.updatedAt).getTime();
     if ((!out.college || /Not Mentioned|Invalid Contact/.test(out.college)) || targetNewer) {
       // Newer campaign record corrects a stale saved college (e.g. number
@@ -2440,7 +2513,15 @@ function enrichCallWithInterest(callRecord) {
     if (target.course && (!out.course || out.course === 'Not Mentioned in Call')) {
       out.course = target.course;
     }
-    if (!out.studentName) out.studentName = target.name || out.studentName;
+    const targetProgram = target.program || (target.course ? resolveProgramType(target.course) : '');
+    if (targetProgram && (!out.program || out.program === '—' || !target._isPhoneFallback)) {
+      out.program = targetProgram;
+      out.program_type = targetProgram;
+    }
+    const hasGenericOutName = !out.studentName || out.studentName === 'Student' || out.studentName === '—';
+    if (hasGenericOutName || !target._isPhoneFallback) {
+      out.studentName = target.name || out.studentName;
+    }
     return out;
   };
 
@@ -2499,7 +2580,7 @@ function enrichCallWithInterest(callRecord) {
 
   let evStatus = '';
   if (
-    evCallAnswered === 'no' || evCallAnswered === 'false' ||
+    isCallUnansweredValue(evCallAnswered) ||
     evLeadStatus === 'CALLS NOT ANSWERED' || evLeadStatus.includes('NOT ANSWERED') ||
     lowerCallStatus === 'no-answer' || lowerCallStatus === 'busy' || lowerCallStatus === 'failed' || lowerCallStatus === 'missed'
   ) {
@@ -2512,8 +2593,6 @@ function enrichCallWithInterest(callRecord) {
     evStatus = CALL_OUTCOME_STATUS.ALREADY_APPLIED;
   } else if (evYes('application_sent') || evLeadStatus.includes('APPLICATION_SENT')) {
     evStatus = CALL_OUTCOME_STATUS.APPLICATION_SENT;
-  } else if (evYes('callback') || evLeadStatus.includes('CALLBACK')) {
-    evStatus = CALL_OUTCOME_STATUS.CALLBACK;
   } else if (evYes('not_interested') || evLeadStatus === 'NOT INTERESTED' || evLeadStatus === 'DECLINED') {
     evStatus = CALL_OUTCOME_STATUS.NOT_INTERESTED;
   } else if (
@@ -2529,6 +2608,8 @@ function enrichCallWithInterest(callRecord) {
     evYes('call_transfered_status')
   ) {
     evStatus = CALL_OUTCOME_STATUS.INTERESTED;
+  } else if (evYes('callback') || evYes('Callback') || evLeadStatus.includes('CALLBACK')) {
+    evStatus = CALL_OUTCOME_STATUS.CALLBACK;
   }
 
   if (evStatus) {
@@ -2728,8 +2809,10 @@ async function fetchCallsFromOmni(pages = 1) {
   const newlyFetched = [];
   const maxPages = Math.max(1, Math.min(Number(pages) || 1, 10));
 
+  const activeAgentId = getAgentId();
   for (let page = 1; page <= maxPages; page++) {
-    const target = `https://backend.omnidim.io/api/v1/calls/logs?pageno=${page}&pagesize=50`;
+    const agentParam = activeAgentId ? `&agent_id=${encodeURIComponent(activeAgentId)}` : '';
+    const target = `https://backend.omnidim.io/api/v1/calls/logs?pageno=${page}&pagesize=50${agentParam}`;
     try {
       const response = await fetch(target, {
         headers: { Authorization: `Bearer ${apiKey}` },
@@ -2800,7 +2883,7 @@ async function syncAgentTransferConfigToOmni(agentIds, config = {}) {
     ? [...new Set(agentIds.map(Number).filter(Boolean))]
     : [Number(agentIds || getAgentId())].filter(Boolean);
 
-  if (idsToSync.length === 0) idsToSync.push(270604);
+  if (idsToSync.length === 0) idsToSync.push(295245);
 
   const {
     transferEnabled = true,
@@ -3175,7 +3258,7 @@ async function startScheduledCampaign(targetCampaignId) {
   if (camp.transferEnabled) {
     try {
       const activeBotAgentId = resolveAgentIdForCourse(camp.course, camp.agentId);
-      const syncTargets = [activeBotAgentId, 270604, 270740].filter(Boolean);
+      const syncTargets = [activeBotAgentId, 295245, 295245].filter(Boolean);
       syncAgentTransferConfigToOmni(syncTargets, {
         transferEnabled: camp.transferEnabled,
         counselorPhone: camp.counselorPhone,
@@ -3321,7 +3404,8 @@ async function processNextInQueue() {
     return;
   }
 
-  const botLabel = isUgCourse(targetCourse) ? `UG Bot (#${activeAgentId})` : `PG Bot (#${activeAgentId})`;
+  const programType = resolveProgramType(targetCourse);
+  const botLabel = `Unified Bot (#${activeAgentId}) [${programType}]`;
   const apiKey = getApiKey();
   addLog('info', `Sequential Dialing [${nextIndex + 1}/${CAMPAIGN_STATE.totalCount}] using ${universityDisplay} [${botLabel}]: Initiating call to ${contact.formattedPhone} (Name: ${nameDisplay}, Course: ${targetCourse || 'General'})...`);
 
@@ -3346,7 +3430,10 @@ async function processNextInQueue() {
     }
     const applicationUrl = CAMPAIGN_STATE.applicationUrl || '';
     const targetCourse = contact.course || CAMPAIGN_STATE.course || '';
-    const studentName = contact.name || 'Student';
+    const rawStudentName = String(contact.name || '').trim().replace(/\s+/g, ' ');
+    const studentName = rawStudentName
+      ? rawStudentName.toLowerCase().split(' ').map(w => (w ? w.charAt(0).toUpperCase() + w.slice(1) : '')).join(' ')
+      : 'Student';
 
     // Live Counselor Call Transfer (OmniDimension Integration)
     const transferEnabled = Boolean(CAMPAIGN_STATE.transferEnabled || contact.transferEnabled);
@@ -3355,8 +3442,8 @@ async function processNextInQueue() {
     const transferMessage = CAMPAIGN_STATE.transferMessage || contact.transferMessage || "I'm transferring your call to our counselor. Please hold while I connect you.";
 
     // Explicit self-introduction line so the agent always says the selected
-    // college name and place/city first, even if its dashboard prompt is generic.
-    let agentIntro = `You are calling from ${collegeName}${collegePlace ? `, ${collegePlace}` : ''}${targetCourse ? ` about ${targetCourse} admissions` : ''}. Introduce yourself as calling from ${collegeName} and answer only about ${collegeName} admissions unless the caller asks about other colleges.`;
+    // college name first (without volunteering collegePlace unless asked).
+    let agentIntro = `You are calling from ${collegeName} about ${programType} admissions. Introduce yourself as calling from ${collegeName} and do NOT mention ${collegePlace || 'the location'} unless the caller asks where the college is located.`;
 
     if (transferEnabled && counselorPhone) {
       agentIntro += ` Call Transfer Protocol: ${transferCondition}. If caller asks to speak to human counselor/officer or requests fee/admission assistance, initiate live call transfer to counselor phone ${counselorPhone}. Spoken transfer announcement: "${transferMessage}".`;
@@ -3379,6 +3466,7 @@ async function processNextInQueue() {
         college_city: collegePlace,
         college_location: collegePlace,
         target_course: targetCourse,
+        program_type: programType,
         course: targetCourse,
         application_url: applicationUrl,
         admission_link: applicationUrl,
@@ -3408,6 +3496,7 @@ async function processNextInQueue() {
         college_city: collegePlace,
         college_location: collegePlace,
         target_course: targetCourse,
+        program_type: programType,
         course: targetCourse,
         application_url: applicationUrl,
         admission_link: applicationUrl,
@@ -3440,6 +3529,16 @@ async function processNextInQueue() {
     const responseData = await dispatchResponse.json().catch(() => ({}));
 
     if (dispatchResponse.ok) {
+      const dispatchedCallId = responseData.call_id || responseData.callId || null;
+      const dispatchedReqId = responseData.requestId || responseData.request_id || responseData.call_request_id || responseData.id || null;
+      rememberCallTargetByIds(dispatchedCallId, dispatchedReqId, {
+        name: studentName,
+        collegeName: collegeName || '',
+        universityId: CAMPAIGN_STATE.universityId || contact.universityId || '',
+        applicationUrl: applicationUrl || '',
+        course: targetCourse || '',
+        program: programType || 'General'
+      });
       addLog('info', `Call dispatched to ${contact.formattedPhone}. Monitoring call status until answered or ended...`);
       PENDING_CALLS.set(contact.formattedPhone, {
         fullName: contact.name || contact.formattedPhone,
@@ -3447,7 +3546,7 @@ async function processNextInQueue() {
         collegeName: CAMPAIGN_STATE.universityName || '',
         universityId: CAMPAIGN_STATE.universityId || contact.universityId || '',
         applicationUrl: CAMPAIGN_STATE.applicationUrl || '',
-        requestId: responseData.requestId || responseData.request_id || responseData.id || null,
+        requestId: dispatchedReqId,
         dispatchTime: Date.now(),
         lastStatus: 'dispatched',
         queueContactId: contact.id
@@ -3801,7 +3900,7 @@ app.post('/api/queue/start', checkPermission('canStartStopCampaigns'), async (re
     // Synchronize Counselor Call Transfer directly to OmniDimension Voice Agents
     try {
       const activeBotAgentId = resolveAgentIdForCourse(course || parsedQueue[0]?.course, agentId);
-      const syncTargets = [activeBotAgentId, 270604, 270740].filter(Boolean);
+      const syncTargets = [activeBotAgentId, 295245, 295245].filter(Boolean);
       await syncAgentTransferConfigToOmni(syncTargets, {
         transferEnabled,
         counselorPhone,
@@ -3867,7 +3966,7 @@ app.post('/api/queue/start', checkPermission('canStartStopCampaigns'), async (re
         email: ct.email || '',
         state: ct.state || '',
         district: ct.district || '',
-        program: ct.program || '',
+        program: resolveProgramType(ct.course || course || ct.program || ''),
         extraFields: ct.extraFields || {}
       }
     }));
@@ -4809,7 +4908,7 @@ app.post('/api/omni/sync-transfer', async (req, res) => {
   try {
     const { agentId, counselorPhone, transferEnabled = true, transferCondition, transferMessage } = req.body;
     const targetAgentId = agentId ? Number(agentId) : getAgentId();
-    const agentsToSync = [targetAgentId, 270604, 270740].filter(Boolean);
+    const agentsToSync = [targetAgentId, 295245, 295245].filter(Boolean);
 
     const syncResult = await syncAgentTransferConfigToOmni(agentsToSync, {
       transferEnabled,
@@ -4835,7 +4934,7 @@ app.post('/api/omni/sync-transfer', async (req, res) => {
 app.get('/api/omni/agent-transfer', async (req, res) => {
   try {
     const apiKey = getApiKey();
-    const agentId = Number(req.query.agentId) || getAgentId() || 270604;
+    const agentId = Number(req.query.agentId) || getAgentId() || 295245;
     if (!apiKey) {
       return res.status(400).json({ success: false, error: 'OMNIDIM_API_KEY missing' });
     }
@@ -5039,7 +5138,7 @@ async function handlePostCallWebhook(payload, source = 'omni') {
   const botName = data.bot_name || data.botName || rawFields.bot_name || 'College Admission Counsellor';
 
   // Target / Staged student metadata lookup
-  const target = cleanPhone ? getCallTarget(cleanPhone) : null;
+  const target = (cleanPhone || callId) ? getCallTarget(cleanPhone, callId, data.call_request_id || data.request_id || data.requestId) : null;
   const extractedName = extractStudentName({ call_conversation: conversation, summary });
   const studentName = data.student_name || data.studentName || data.name || target?.name || extractedName || 'Student';
   const collegeName = data.college_name || data.college || data.target_college || data.preferred_university || target?.collegeName || 'MIT WPU';
@@ -5085,6 +5184,9 @@ async function handlePostCallWebhook(payload, source = 'omni') {
     summary,
     notes: summary || '—',
     entranceExam: rawFields.entrance_exam || '—',
+    interestedCourse: rawFields['Interested Course'] || rawFields.interested_course || data.interested_course || course || '—',
+    reason: rawFields.Reason || rawFields.reason || data.reason || '—',
+    callAnswered: data.call_answered || rawFields.call_answered || '—',
     educationStatus: rawFields.graduation_status || '—',
     recordingUrl,
     transferStatus: rawFields.call_transfered_status || rawFields.transfer_to_counsellor || 'No',
